@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { gerarId, getDb } from "./db";
+import { iguais } from "./portao";
 
 export interface ApiTokenRow {
   id: string;
@@ -74,8 +75,13 @@ export function revogarTokenApi(id: string): boolean {
 }
 
 export function autenticarApiV1(req: Request): { ok: boolean; origem?: string } {
-  // Chamadas internas do servico WhatsApp local (espelhamento)
-  if (req.headers.get("x-pega-interno") === "1") {
+  // Chamadas internas do servico WhatsApp local (espelhamento): so com o segredo da inicializacao.
+  const segredo = process.env.PO_SEGREDO_INTERNO || "";
+  const ehInterno =
+    req.headers.get("x-pega-interno") === "1" &&
+    segredo.length >= 32 &&
+    iguais(req.headers.get("x-po-segredo") || "", segredo);
+  if (ehInterno) {
     return { ok: true, origem: "interno" };
   }
 
@@ -86,7 +92,7 @@ export function autenticarApiV1(req: Request): { ok: boolean; origem?: string } 
   const candidato = bearer || xKey;
 
   const envKey = (process.env.PEGA_OFERTA_API_KEY || "").trim();
-  if (envKey && candidato === envKey) {
+  if (envKey && iguais(candidato, envKey)) {
     return { ok: true, origem: "env" };
   }
 

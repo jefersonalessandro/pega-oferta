@@ -1,6 +1,13 @@
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+
+// Segredo novo a cada inicializacao: o site e o servico do WhatsApp herdam pelo ambiente.
+if (!process.env.PO_SEGREDO_INTERNO) {
+  process.env.PO_SEGREDO_INTERNO = crypto.randomBytes(32).toString("hex");
+}
+const interno = { "x-po-segredo": process.env.PO_SEGREDO_INTERNO };
 
 const filhos = [];
 
@@ -37,7 +44,7 @@ async function rodarColetorContinuo() {
   try {
     const res = await fetch(`${appUrl}/api/fontes/coletar`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...interno },
       body: JSON.stringify({ automatico: true }),
     });
     if (!res.ok) return;
@@ -66,7 +73,7 @@ let rodando = false;
 const timerPiloto = setInterval(async () => {
   if (rodando) return;
   try {
-    const res = await fetch(`${appUrl}/api/automacao`);
+    const res = await fetch(`${appUrl}/api/automacao`, { headers: interno });
     if (!res.ok) return;
     const data = await res.json();
     if (!data?.config?.ativo) return;
@@ -76,7 +83,7 @@ const timerPiloto = setInterval(async () => {
     ultimoDisparo = Date.now();
     const run = await fetch(`${appUrl}/api/automacao`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...interno },
       body: JSON.stringify({ forcar: false }),
     });
     const out = await run.json().catch(() => ({}));

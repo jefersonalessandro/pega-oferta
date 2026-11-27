@@ -31,6 +31,8 @@ const HOST = process.env.WHATSAPP_HOST || "127.0.0.1";
 const PORT = Number(process.env.WHATSAPP_PORT) || 4320;
 const TOKEN = process.env.WHATSAPP_TOKEN || "";
 const APP_URL = (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
+// Identifica este servico para o site (segredo criado pelo scripts/tudo.mjs).
+const INTERNO: Record<string, string> = { "x-po-segredo": process.env.PO_SEGREDO_INTERNO || "" };
 const ESPELHO_FILE = path.resolve(process.cwd(), ".espelho.json");
 const INSTANCIAS_FILE = path.resolve(process.cwd(), ".instancias.json");
 const CACHE_GRUPOS_TTL_MS = 5 * 60_000;
@@ -194,7 +196,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (pareceExpirado || pareceAcabando) {
     fetch(`${APP_URL}/api/cupons/status-auto`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...INTERNO },
       body: JSON.stringify({
         texto,
         status: pareceExpirado ? "expirado" : "acabando",
@@ -214,6 +216,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
       headers: {
         "Content-Type": "application/json",
         "x-pega-interno": "1",
+        ...INTERNO,
       },
       body: JSON.stringify({
         texto,
@@ -227,7 +230,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (temPistaCupom) {
     await fetch(`${APP_URL}/api/cupons/capturar`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...INTERNO },
       body: JSON.stringify({
         texto,
         origem_label: origemLabel,
@@ -453,7 +456,7 @@ async function conectarInstancia(id = "principal", nome?: string) {
             if (telefone) {
               fetch(`${APP_URL}/api/crm/auto`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", ...INTERNO },
                 body: JSON.stringify({
                   telefone,
                   nome: msg.pushName || "",

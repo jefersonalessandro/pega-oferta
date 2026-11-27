@@ -21,7 +21,7 @@ const waDir = path.join(raiz, "servicos", "whatsapp");
 const appUrl = (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
 
 console.log("[tudo] Subindo pega-oferta (Web + WhatsApp QR + Coletor 20s + Piloto Automatico)...");
-subir("web", "npm", ["run", "dev"], raiz);
+subir("web", "npm", ["run", process.env.NODE_ENV === "production" ? "start" : "dev"], raiz);
 
 if (fs.existsSync(path.join(waDir, "node_modules"))) {
   subir("whatsapp", "npm", ["start"], waDir);

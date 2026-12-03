@@ -130,7 +130,9 @@ export default function MonitorPage() {
   }
 
   function copiarBookmarklet() {
-    const code = "javascript:(function(){const t=document.title;const u=location.href;fetch('http://localhost:3000/api/v1/ofertas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:t+'\n'+u,disparar:false})}).then(r=>r.ok?alert('Enviado pro pega-oferta!'):alert('Erro ao enviar')).catch(()=>alert('Ligue o pega-oferta em localhost:3000'));})();";
+    // Abre o painel (ja logado) com titulo + link prontos para revisar. Nao envia nada sozinho.
+    const painel = window.location.origin;
+    const code = `javascript:(function(){window.open('${painel}/ofertas?colar='+encodeURIComponent(document.title+'\\n'+location.href),'_blank');})();`;
     navigator.clipboard.writeText(code).catch(() => {});
     setCopiadoBook(true);
     setTimeout(() => setCopiadoBook(false), 2500);

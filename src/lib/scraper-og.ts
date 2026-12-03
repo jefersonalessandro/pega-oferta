@@ -1,4 +1,5 @@
 import { gerarId } from "./db";
+import { fetchSeguro } from "./rede-segura";
 import { getDbV3 } from "./db-v3";
 
 export interface MetadadosProduto {
@@ -28,7 +29,7 @@ export async function extrairMetadadosUrl(urlStr: string): Promise<MetadadosProd
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(urlStr, {
+    const res = await fetchSeguro(urlStr, {
       redirect: "follow",
       signal: controller.signal,
       headers: {

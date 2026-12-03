@@ -10,7 +10,7 @@ export interface Usuario {
   criado_em: string;
 }
 
-const COOKIE_NOME = "po_sessao";
+export const COOKIE_NOME = "po_sessao";
 let authInit = false;
 
 function getSecret(): string {
@@ -60,8 +60,21 @@ function conferirSenha(senha: string, armazenado: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+const SESSAO_MAX_MS = 30 * 24 * 3600 * 1000;
+
+/** Marca da senha atual: trocou a senha, as sessoes antigas (ex.: de quem pegou o cookie) caem. */
+function marcaDaSenha(userId: string): string {
+  const row = getDbAuth().prepare("SELECT senha_hash FROM usuarios WHERE id = ? LIMIT 1").get(userId) as
+    | { senha_hash: string }
+    | undefined;
+  if (!row) return "";
+  return crypto.createHmac("sha256", getSecret()).update(row.senha_hash).digest("base64url").slice(0, 16);
+}
+
 function assinarSessao(userId: string): string {
-  const payload = Buffer.from(JSON.stringify({ uid: userId, iat: Date.now() })).toString("base64url");
+  const payload = Buffer.from(
+    JSON.stringify({ uid: userId, iat: Date.now(), sv: marcaDaSenha(userId) })
+  ).toString("base64url");
   const sig = crypto.createHmac("sha256", getSecret()).update(payload).digest("base64url");
   return `${payload}.${sig}`;
 }
@@ -74,11 +87,46 @@ function lerTokenSessao(valor: string): string | null {
   const b = Buffer.from(esperado);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { uid?: string };
-    return parsed.uid || null;
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      uid?: string;
+      iat?: number;
+      sv?: string;
+    };
+    if (!parsed.uid) return null;
+    // Sessao vale 30 dias no servidor tambem (antes so o cookie expirava)
+    if (!(typeof parsed.iat === "number") || Date.now() - parsed.iat > SESSAO_MAX_MS) return null;
+    // Cookie de antes da troca de senha nao vale mais
+    if (parsed.sv !== marcaDaSenha(parsed.uid)) return null;
+    return parsed.uid;
   } catch {
     return null;
   }
+}
+
+// Tentativas de senha erradas por e-mail: 8 erros seguidos travam esse e-mail por 15 minutos.
+const MAX_ERROS = 8;
+const TRAVA_MS = 15 * 60_000;
+const errosLogin = new Map<string, { n: number; ate: number }>();
+
+/** Segundos que faltam para poder tentar de novo (0 = pode tentar). */
+export function loginTravado(email: string): number {
+  const e = errosLogin.get(email.trim().toLowerCase());
+  if (!e || e.ate <= Date.now()) return 0;
+  return Math.ceil((e.ate - Date.now()) / 1000);
+}
+
+function registrarTentativa(email: string, ok: boolean) {
+  const chave = email.trim().toLowerCase();
+  if (ok) {
+    errosLogin.delete(chave);
+    return;
+  }
+  const e = errosLogin.get(chave) || { n: 0, ate: 0 };
+  e.n = e.ate && e.ate <= Date.now() ? 1 : e.n + 1;
+  e.ate = e.n >= MAX_ERROS ? Date.now() + TRAVA_MS : 0;
+  if (e.ate) e.n = 0;
+  errosLogin.set(chave, e);
+  if (errosLogin.size > 5000) errosLogin.clear();
 }
 
 export function estaInstalado(): boolean {
@@ -115,8 +163,15 @@ export function autenticarUsuario(email: string, senha: string): Usuario | null 
     .get(email.trim().toLowerCase()) as
     | (Usuario & { senha_hash: string })
     | undefined;
-  if (!row) return null;
-  if (!conferirSenha(senha, row.senha_hash)) return null;
+  if (!row) {
+    registrarTentativa(email, false);
+    return null;
+  }
+  if (!conferirSenha(senha, row.senha_hash)) {
+    registrarTentativa(email, false);
+    return null;
+  }
+  registrarTentativa(email, true);
   return {
     id: row.id,
     nome: row.nome,
@@ -180,9 +235,17 @@ export async function limparSessaoCookie() {
   jar.delete(COOKIE_NOME);
 }
 
-export async function usuarioAtual(): Promise<Usuario | null> {
-  const jar = await cookies();
-  const valor = jar.get(COOKIE_NOME)?.value;
+/** Confere a senha do usuario (usado para acoes destrutivas, como resetar a conta). */
+export function conferirSenhaUsuario(userId: string, senha: string): boolean {
+  const db = getDbAuth();
+  const row = db
+    .prepare("SELECT senha_hash FROM usuarios WHERE id = ? LIMIT 1")
+    .get(userId) as { senha_hash: string } | undefined;
+  return Boolean(row && senha && conferirSenha(senha, row.senha_hash));
+}
+
+/** Usuario dono do valor do cookie de sessao (sincrono: serve para o middleware e a /api/v1). */
+export function usuarioPorCookie(valor: string | null | undefined): Usuario | null {
   if (!valor) return null;
   const uid = lerTokenSessao(valor);
   if (!uid) return null;
@@ -191,4 +254,9 @@ export async function usuarioAtual(): Promise<Usuario | null> {
     .prepare("SELECT id, nome, operacao, email, criado_em FROM usuarios WHERE id = ? LIMIT 1")
     .get(uid) as Usuario | undefined;
   return row || null;
+}
+
+export async function usuarioAtual(): Promise<Usuario | null> {
+  const jar = await cookies();
+  return usuarioPorCookie(jar.get(COOKIE_NOME)?.value);
 }

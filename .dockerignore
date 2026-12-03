@@ -1,0 +1,10 @@
+node_modules
+servicos/whatsapp/node_modules
+.next
+dados
+servicos/whatsapp/.sessao*
+servicos/whatsapp/.espelho.json
+servicos/whatsapp/.instancias.json
+.env
+.env.local
+.git

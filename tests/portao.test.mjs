@@ -4,12 +4,10 @@ import assert from "node:assert/strict";
 import { decidir, LimitadorDeTentativas } from "../src/lib/portao.ts";
 
 const SENHA = "senha-de-teste-bem-comprida-123";
-const SEGREDO = "s".repeat(64);
 const ENV = {
   NODE_ENV: "production",
   PAINEL_USUARIO: "dono",
   PAINEL_SENHA: SENHA,
-  PO_SEGREDO_INTERNO: SEGREDO,
   PEGA_OFERTA_API_KEY: "chave-da-api-de-teste",
 };
 
@@ -63,20 +61,18 @@ test("atalho x-pega-interno sem segredo e recusado, mesmo com senha", () => {
   assert.equal(decidir(pedido("/api/v1/status", { "x-pega-interno": "1", ...dono }), ENV).liberar, false);
 });
 
-test("processos internos passam com o segredo correto", () => {
-  assert.equal(decidir(pedido("/api/automacao", { metodo: "POST", "x-po-segredo": SEGREDO }), ENV).liberar, true);
-  assert.equal(decidir(pedido("/api/automacao", { "x-po-segredo": "x".repeat(64) }), ENV).liberar, false);
+test("processos internos passam quando o middleware confere o segredo da maquina", () => {
+  // O middleware calcula `interno` com ehChamadaInterna() (dados/segredo-interno).
+  assert.equal(decidir(pedido("/api/automacao", { metodo: "POST" }), ENV, true).liberar, true);
+  assert.equal(decidir(pedido("/api/automacao", { metodo: "POST" }), ENV, false).liberar, false);
+  assert.equal(decidir(pedido("/api/automacao", { "x-pega-segredo": "chute" }), ENV).liberar, false);
 });
 
-test("segredo interno vazio nunca libera", () => {
-  const env = { ...ENV, PO_SEGREDO_INTERNO: "" };
-  assert.equal(decidir(pedido("/api/automacao", { "x-po-segredo": "" }), env).liberar, false);
-});
-
-test("API v1 aceita token somente quando ha chave configurada no servidor", () => {
+test("API v1 com token passa para a checagem de token da /api; sem token pede senha", () => {
   const com = pedido("/api/v1/status", { authorization: "Bearer po_live_abc" });
   assert.equal(decidir(com, ENV).liberar, true);
-  assert.equal(decidir(com, { ...ENV, PEGA_OFERTA_API_KEY: "" }).liberar, false);
+  assert.equal(decidir(com, { ...ENV, PEGA_OFERTA_API_KEY: "" }).liberar, true);
+  assert.equal(decidir(pedido("/api/v1/status"), ENV).liberar, false);
   assert.equal(decidir(pedido("/api/tokens", { authorization: "Bearer po_live_abc" }), ENV).liberar, false);
 });
 

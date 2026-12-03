@@ -2,7 +2,6 @@
 import crypto from "node:crypto";
 
 export const SENHA_MINIMA = 16;
-const SEGREDO_MINIMO = 32;
 
 export interface Pedido {
   metodo: string;
@@ -30,6 +29,7 @@ const PUBLICOS: RegExp[] = [
   /^\/_next\/static\/.+$/,
   /^\/logos\/[^/]+$/,
   /^\/icon\.svg$/,
+  /^\/termos$/,
 ];
 
 // Chamadas feitas pela vitrine publica: nao podem abrir janela de login no visitante.
@@ -71,15 +71,16 @@ function negar(pedido: Pedido, status: 401 | 403 | 503, mensagem: string, senhaE
   return { liberar: false, status, mensagem, desafiar, senhaErrada };
 }
 
-export function decidir(pedido: Pedido, ambiente: Ambiente): Decisao {
+/**
+ * `interno` = o pedido trouxe o segredo da maquina (dados/segredo-interno), conferido pelo
+ * middleware com ehChamadaInterna(). Sao o coletor, o piloto e o servico do WhatsApp.
+ */
+export function decidir(pedido: Pedido, ambiente: Ambiente, interno = false): Decisao {
   const { metodo, caminho, cabecalhos } = pedido;
 
-  // 1. Coletor, piloto e servico do WhatsApp (segredo gerado a cada inicializacao).
-  const segredo = ambiente.PO_SEGREDO_INTERNO || "";
-  const recebido = cabecalhos.get("x-po-segredo") || "";
-  if (segredo.length >= SEGREDO_MINIMO && iguais(recebido, segredo)) {
-    return { liberar: true, via: "interno" };
-  }
+  // 1. Processos locais (coletor, piloto e servico do WhatsApp).
+  if (interno) return { liberar: true, via: "interno" };
+  // Atalho antigo da v1.0: nunca mais vale.
   if (cabecalhos.get("x-pega-interno") !== null) {
     return negar(pedido, 401, "Acesso negado.");
   }
@@ -89,11 +90,11 @@ export function decidir(pedido: Pedido, ambiente: Ambiente): Decisao {
     return { liberar: true, via: "publico" };
   }
 
-  // 3. API para automacoes: o proprio app confere o token. So vale com chave no servidor,
-  //    porque sem ela o app aceita qualquer pedido quando nao ha token cadastrado.
+  // 3. API para automacoes (n8n, extensao, agentes): passa adiante e o middleware da /api
+  //    confere o token (desde a 1.2.0 a /api/v1 sempre exige token valido).
   const temToken =
     cabecalhos.get("authorization")?.startsWith("Bearer ") || Boolean(cabecalhos.get("x-api-key"));
-  if (caminho.startsWith("/api/v1/") && temToken && ambiente.PEGA_OFERTA_API_KEY) {
+  if (caminho.startsWith("/api/v1/") && temToken) {
     return { liberar: true, via: "token" };
   }
 

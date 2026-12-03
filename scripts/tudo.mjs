@@ -3,12 +3,6 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-// Segredo novo a cada inicializacao: o site e o servico do WhatsApp herdam pelo ambiente.
-if (!process.env.PO_SEGREDO_INTERNO) {
-  process.env.PO_SEGREDO_INTERNO = crypto.randomBytes(32).toString("hex");
-}
-const interno = { "x-po-segredo": process.env.PO_SEGREDO_INTERNO };
-
 const filhos = [];
 
 function subir(nome, comando, args, cwd) {
@@ -26,9 +20,57 @@ function subir(nome, comando, args, cwd) {
 const raiz = process.cwd();
 const waDir = path.join(raiz, "servicos", "whatsapp");
 const appUrl = (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
+const producao =
+  process.argv.includes("--producao") ||
+  process.env.PEGA_PRODUCAO === "1" ||
+  process.env.NODE_ENV === "production";
+// Endereco em que o painel escuta. Padrao 127.0.0.1 (so esta maquina).
+// No Docker/Easypanel use PEGA_HOST=0.0.0.0 para o proxy do container alcancar o painel.
+const hostPainel = (process.env.PEGA_HOST || "127.0.0.1").trim();
 
-console.log("[tudo] Subindo pega-oferta (Web + WhatsApp QR + Coletor 20s + Piloto Automatico)...");
-subir("web", "npm", ["run", process.env.NODE_ENV === "production" ? "start" : "dev"], raiz);
+/** Segredo compartilhado entre painel, coletor e WhatsApp (dados/segredo-interno). */
+function segredoInterno() {
+  const doEnv = (process.env.PEGA_SEGREDO_INTERNO || "").trim();
+  if (doEnv) return doEnv;
+  const dir = process.env.PEGA_DADOS_DIR || path.join(raiz, "dados");
+  fs.mkdirSync(dir, { recursive: true });
+  const arquivo = path.join(dir, "segredo-interno");
+  for (let i = 0; i < 5; i++) {
+    try {
+      const lido = fs.readFileSync(arquivo, "utf8").trim();
+      if (lido) return lido;
+    } catch {
+      /* ainda nao existe */
+    }
+    const novo = crypto.randomBytes(32).toString("hex");
+    const tmp = `${arquivo}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.writeFileSync(tmp, novo, { mode: 0o600 });
+      fs.linkSync(tmp, arquivo);
+      return novo;
+    } catch {
+      /* outro processo criou antes */
+    } finally {
+      try {
+        fs.unlinkSync(tmp);
+      } catch {
+        /* ja removido */
+      }
+    }
+  }
+  throw new Error(`Nao foi possivel criar ${arquivo}`);
+}
+const SEGREDO = segredoInterno();
+
+if (producao && !fs.existsSync(path.join(raiz, ".next", "BUILD_ID"))) {
+  console.log("[tudo] Modo producao sem build. Rode antes: npm run build (ou use npm run producao).");
+  process.exit(1);
+}
+
+console.log(
+  `[tudo] Subindo pega-oferta ${producao ? "(PRODUCAO)" : "(desenvolvimento)"}: Web + WhatsApp QR + Coletor 20s + Piloto Automatico...`
+);
+subir("web", "npx", ["next", producao ? "start" : "dev", "-H", hostPainel], raiz);
 
 if (fs.existsSync(path.join(waDir, "node_modules"))) {
   subir("whatsapp", "npm", ["start"], waDir);
@@ -44,7 +86,7 @@ async function rodarColetorContinuo() {
   try {
     const res = await fetch(`${appUrl}/api/fontes/coletar`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...interno },
+      headers: { "Content-Type": "application/json", "x-pega-segredo": SEGREDO },
       body: JSON.stringify({ automatico: true }),
     });
     if (!res.ok) return;
@@ -67,40 +109,11 @@ const timerColetor = setInterval(() => {
   rodarColetorContinuo();
 }, 20_000);
 
-// Worker leve do Piloto Automatico: consulta a config a cada 30s e executa disparos/monitores no intervalo configurado
-let ultimoDisparo = 0;
-let rodando = false;
-const timerPiloto = setInterval(async () => {
-  if (rodando) return;
-  try {
-    const res = await fetch(`${appUrl}/api/automacao`, { headers: interno });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!data?.config?.ativo) return;
-    const intervaloMs = Math.max(1, Number(data.config.intervalo_minutos) || 5) * 60_000;
-    if (Date.now() - ultimoDisparo < intervaloMs) return;
-    rodando = true;
-    ultimoDisparo = Date.now();
-    const run = await fetch(`${appUrl}/api/automacao`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...interno },
-      body: JSON.stringify({ forcar: false }),
-    });
-    const out = await run.json().catch(() => ({}));
-    if (out?.executado) {
-      console.log(`[piloto] Ciclo concluido: ${out.detalhe}`);
-    }
-  } catch {
-    /* servidor ainda subindo */
-  } finally {
-    rodando = false;
-  }
-}, 30_000);
+// O Piloto Automatico agora roda dentro do proprio servidor (src/instrumentation.ts).
 
 function encerrar() {
   clearTimeout(inicioColetor);
   clearInterval(timerColetor);
-  clearInterval(timerPiloto);
   for (const p of filhos) {
     try {
       p.kill();

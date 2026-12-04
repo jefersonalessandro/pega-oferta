@@ -23,14 +23,17 @@ import fsSync from "node:fs";
 import makeWASocket, {
   Browsers,
   DisconnectReason,
+  downloadMediaMessage,
   fetchLatestBaileysVersion,
   isJidGroup,
   S_WHATSAPP_NET,
   useMultiFileAuthState,
+  type WAMessage,
   type WASocket,
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import QRCode from "qrcode";
+import { lerFotoDeUrl, salvarFoto, TAMANHO_MAXIMO } from "./fotos.js";
 
 const HOST = process.env.WHATSAPP_HOST || "127.0.0.1";
 const PORT = Number(process.env.WHATSAPP_PORT) || 4320;
@@ -41,6 +44,13 @@ fsSync.mkdirSync(WA_DIR, { recursive: true });
 const ESPELHO_FILE = path.join(WA_DIR, ".espelho.json");
 const INSTANCIAS_FILE = path.join(WA_DIR, ".instancias.json");
 const CACHE_GRUPOS_TTL_MS = 5 * 60_000;
+// Fotos dos grupos espelhados: ficam no volume de dados e sao servidas pelo site em /foto/<nome>.
+const ENDERECO_DO_SITE = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
+const PASTA_FOTOS = path.join(
+  process.env.PEGA_DADOS_DIR ||
+    path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".."), "dados"),
+  "fotos"
+);
 
 /**
  * Segredo compartilhado com o painel (dados/segredo-interno na raiz do projeto).
@@ -130,6 +140,8 @@ interface MsgCache {
   jid: string;
   texto: string;
   timestampMs: number;
+  /** Mensagem original, guardada so quando traz foto. */
+  comFoto?: WAMessage;
 }
 
 const logger = pino({ level: "silent" });
@@ -260,6 +272,21 @@ function detectarLojaRapida(texto: string): string {
   return "";
 }
 
+/** Baixa a foto da mensagem e devolve o endereco publico dela; vazio se nao der. */
+async function enderecoDaFoto(msg: WAMessage | undefined): Promise<string> {
+  if (!msg || !/^https?:\/\//i.test(ENDERECO_DO_SITE)) return "";
+  const declarado = Number(msg.message?.imageMessage?.fileLength ?? 0);
+  if (declarado > TAMANHO_MAXIMO) return "";
+  try {
+    const dados = await comPrazo(downloadMediaMessage(msg, "buffer", {}), 20_000, "Foto demorou demais.");
+    const nome = await salvarFoto(PASTA_FOTOS, dados);
+    return nome ? `${ENDERECO_DO_SITE}/foto/${nome}` : "";
+  } catch (e) {
+    console.log(`[pega-oferta/whatsapp] foto do grupo nao baixada: ${e instanceof Error ? e.message : e}`);
+    return "";
+  }
+}
+
 async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (processadosIds.has(item.id)) return;
   lembrarId(processadosIds, item.id);
@@ -289,6 +316,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
     /\b[A-Z]{3,}[0-9]{1,}[A-Z0-9]*\b/.test(texto);
 
   if (temLink) {
+    const foto = await enderecoDaFoto(item.comFoto);
     await fetch(`${APP_URL}/api/v1/ofertas`, {
       method: "POST",
       headers: CABECALHOS_PAINEL,
@@ -297,6 +325,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
         disparar: false,
         origem_label: origemLabel,
         criado_em: criadoEm,
+        ...(foto ? { imagem_reserva: foto } : {}),
       }),
     }).catch(() => {});
   }
@@ -625,6 +654,7 @@ async function conectarInstancia(id = "principal", nome?: string) {
           jid,
           texto,
           timestampMs: extrairTimestampMs(msg.messageTimestamp),
+          ...(msg.message?.imageMessage ? { comFoto: msg as WAMessage } : {}),
         };
         guardarNoHistorico(item);
         if (gruposEspelhados.has(jid)) {
@@ -665,6 +695,7 @@ async function conectarInstancia(id = "principal", nome?: string) {
           jid,
           texto,
           timestampMs: extrairTimestampMs(msg.messageTimestamp),
+          ...(msg.message?.imageMessage ? { comFoto: msg as WAMessage } : {}),
         };
         guardarNoHistorico(item);
         if (gruposEspelhados.has(jid)) {
@@ -973,7 +1004,8 @@ const server = http.createServer(async (req, res) => {
         }
       } else if (imagemUrl && /^https?:\/\//i.test(imagemUrl)) {
         try {
-          const foto = await baixarImagemSegura(imagemUrl);
+          const foto =
+            (await lerFotoDeUrl(PASTA_FOTOS, imagemUrl, ENDERECO_DO_SITE)) ?? (await baixarImagemSegura(imagemUrl));
           sent = foto
             ? await enviarComPrazo(inst, jid, { image: foto, caption: texto })
             : await enviarComPrazo(inst, jid, { text: texto });

@@ -30,6 +30,7 @@ export async function POST(req: Request) {
     disparar?: boolean;
     origem_label?: string;
     imagem_url?: string;
+    imagem_reserva?: string;
     criado_em?: string;
   };
 
@@ -54,7 +55,9 @@ export async function POST(req: Request) {
 
   const id = gerarId("ofr");
   const origemLabel = (body.origem_label || "").trim() || "API / Extensao";
-  const imagem = (body.imagem_url || "").trim() || parseada.imagem_url;
+  // A foto da loja vale mais; a reserva (foto da mensagem do grupo) entra quando a loja nao entrega.
+  const imagem =
+    (body.imagem_url || "").trim() || parseada.imagem_url || (body.imagem_reserva || "").trim();
   const statusInicial = body.disparar ? "aprovada" : "nova";
 
   const criadoEm =

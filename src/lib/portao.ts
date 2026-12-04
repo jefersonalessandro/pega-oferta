@@ -30,6 +30,7 @@ const PUBLICOS: RegExp[] = [
   /^\/entrar\/[^/]+$/,
   /^\/l\/[^/]+$/, // link curto proprio
   /^\/bio$/, // pagina de link na bio
+  /^\/foto\/[a-f0-9]{64}\.(jpg|png|webp)$/, // foto das ofertas
   /^\/_next\/static\/.+$/,
   /^\/logos\/[^/]+$/,
   /^\/icon\.svg$/,

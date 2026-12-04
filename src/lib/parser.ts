@@ -9,6 +9,7 @@ import {
 } from "./afiliado";
 import type { Marca } from "./db";
 import { extrairMetadadosUrl } from "./scraper-og";
+import { resolverMeuLink } from "./meu-link";
 import { finalizarLinkAfiliado } from "./shopee-api";
 import { extrairPrecos } from "./preco";
 
@@ -26,6 +27,8 @@ export interface OfertaParseada {
   imagem_url: string;
   convertido: boolean;
   hash_dedup: string;
+  /** O link e o meli.la da propria pessoa, ja conferido. */
+  meu_link?: boolean;
   preview_mensagem: string;
 }
 
@@ -264,16 +267,28 @@ export async function parsearTextoOferta(
   textoBruto: string,
   marca: Marca
 ): Promise<OfertaParseada> {
-  const { encontrada: urlEncontrada, expandida: urlExpandida } = await urlDaLojaNaMensagem(textoBruto);
-  const meta = urlExpandida ? await extrairMetadadosUrl(urlExpandida) : { imagemUrl: "", tituloPagina: "" };
-  const { preco, precoAntigo, descontoPct } = extrairPrecos(textoBruto);
+  // Link curto da propria pessoa (Compartilhar do Mercado Livre): vai como esta na mensagem.
+  const meu = await resolverMeuLink(extrairUrls(textoBruto), marca);
+  const { encontrada: urlEncontrada, expandida: urlExpandida } = meu
+    ? { encontrada: meu.curto, expandida: meu.produto }
+    : await urlDaLojaNaMensagem(textoBruto);
+  const meta = meu
+    ? { imagemUrl: meu.imagem, tituloPagina: meu.titulo }
+    : urlExpandida
+      ? await extrairMetadadosUrl(urlExpandida)
+      : { imagemUrl: "", tituloPagina: "" };
+  const lido = extrairPrecos(textoBruto);
+  const { precoAntigo, descontoPct } = lido;
+  const preco = lido.preco || meu?.preco || 0;
   const cupom = extrairCupom(textoBruto);
   const tituloExtraido = extrairTitulo(textoBruto);
   const titulo = tituloExtraido === "Oferta sem titulo" && meta.tituloPagina ? meta.tituloPagina.slice(0, 140) : tituloExtraido;
 
-  const conv = urlExpandida
-    ? await finalizarLinkAfiliado(converterLinkAfiliado(urlExpandida, marca), urlExpandida)
-    : { urlAfiliado: "", loja: "outra" as LojaDetectada, convertido: false };
+  const conv = meu
+    ? { urlAfiliado: meu.curto, loja: "mercadolivre" as LojaDetectada, convertido: true }
+    : urlExpandida
+      ? await finalizarLinkAfiliado(converterLinkAfiliado(urlExpandida, marca), urlExpandida)
+      : { urlAfiliado: "", loja: "outra" as LojaDetectada, convertido: false };
 
   const hashDedup = extrairHashDedup(urlExpandida || titulo, titulo);
 
@@ -304,5 +319,6 @@ export async function parsearTextoOferta(
     convertido: conv.convertido,
     hash_dedup: hashDedup,
     preview_mensagem: preview,
+    meu_link: Boolean(meu),
   };
 }

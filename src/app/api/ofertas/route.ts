@@ -78,6 +78,24 @@ export async function POST(req: Request) {
 
   const parseada = await parsearTextoOferta(body.texto, marca);
 
+  // Colou o proprio meli.la de um produto que ja esta na fila: troca so o link e mantem a foto.
+  if (parseada.meu_link) {
+    const atual = db
+      .prepare(
+        "SELECT id FROM ofertas WHERE hash_dedup = ? AND status IN ('nova', 'aprovada') AND exemplo = 0 ORDER BY criado_em DESC LIMIT 1"
+      )
+      .get(parseada.hash_dedup) as { id: string } | undefined;
+    if (atual) {
+      db.prepare(
+        `UPDATE ofertas SET url_afiliado = ?, url_original = ?, loja = ?,
+           imagem_url = CASE WHEN COALESCE(imagem_url, '') = '' THEN ? ELSE imagem_url END
+         WHERE id = ?`
+      ).run(parseada.url_afiliado, parseada.url_original, parseada.loja, parseada.imagem_url, atual.id);
+      const oferta = db.prepare("SELECT * FROM ofertas WHERE id = ?").get(atual.id);
+      return NextResponse.json({ oferta, parseada, trocado: true });
+    }
+  }
+
   if (!body.forcar_duplicada && jaExisteRecente(parseada.hash_dedup)) {
     return NextResponse.json(
       {

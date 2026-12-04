@@ -6,6 +6,7 @@ import {
   type Marca,
   type Oferta,
 } from "./db";
+import { meuLinkConfirmado } from "./meu-link";
 import { formatarMensagemOferta } from "./parser";
 import { linkDoDestino } from "./rastreio";
 import { EnderecoBloqueado, fetchConexao } from "./rede-segura";
@@ -32,6 +33,7 @@ const MSG_SEM_SUA_TAG =
 
 /** Motivo para bloquear o envio, ou null se o link e de loja oficial e tem a sua tag. */
 export function motivoBloqueioLink(oferta: Oferta, marca: Marca | undefined): string | null {
+  if (marca && meuLinkConfirmado(oferta.url_afiliado, marca)) return null;
   if (linkDeAgregador(oferta.url_afiliado)) return MSG_LINK_AGREGADOR;
   const comTag = linkComTagDoUsuario(oferta.url_afiliado, marca, {
     shopeeApiAtiva: Boolean(credenciaisShopee()),

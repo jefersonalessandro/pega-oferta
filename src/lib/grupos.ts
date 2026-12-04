@@ -1,4 +1,5 @@
 import { gerarId, getConfigOperacao, expirarOfertasAntigas } from "./db";
+import { meuLinkConfirmado } from "./meu-link";
 import { getDbV4, salvarConfigAutomacao } from "./db-v4";
 import { FONTES_GERAIS, NICHOS, NICHOS_POR_ID, classificarNichos, lerListaNichos } from "./nichos";
 import { dentroDaJanela, dispararOfertaEmGrupos, inicioDoDiaISO } from "./disparador";
@@ -417,7 +418,7 @@ export function ehDestinoRede(jid: string) {
 /** null = serve para o grupo. Texto = motivo do descarte. Nas outras redes vale tambem a nota minima. */
 export function motivoDescarte(g: GrupoAuto, o: OfertaTriagem, regras?: RegrasRedes): string | null {
   const loja = detectarLoja(o.url_afiliado || "");
-  if (!linkDeLojaOficial(o.url_afiliado)) return "Sem link oficial de loja";
+  if (!linkDeLojaOficial(o.url_afiliado) && !meuLinkConfirmado(o.url_afiliado)) return "Sem link oficial de loja";
   if (g.lojas.length && !(g.lojas as string[]).includes(loja)) return `${NOME_LOJA[loja] || loja} desmarcada no grupo`;
   if (g.nichos.length) {
     const daOferta = (o.nichos || "").split(",").filter(Boolean);

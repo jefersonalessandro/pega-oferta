@@ -6,6 +6,7 @@
 import crypto from "node:crypto";
 import { getDb } from "./db";
 import { fetchSeguro } from "./rede-segura";
+import { ehCurtoDoML } from "./meu-link-regras";
 import { LOJAS_LINK_PROPRIO, lojaDoLink, normalizarUrlPublica, type LojaLinkProprio } from "./rastreio-link";
 
 export type ModoLinkProprio = "nenhum" | "tunel" | "vps";
@@ -144,6 +145,7 @@ export function codigoPara(ofertaId: string, jid: string, url: string): string {
  * esta marcada. Amazon e loja desconhecida passam direto.
  */
 export function encurtarSeLigado(ofertaId: string, jid: string, url: string): string {
+  if (ehCurtoDoML(url)) return url; // ja e curto e oficial: nao embrulha
   const c = lerLinkProprio();
   if (!linkProprioAtivo(c)) return url;
   const loja = lojaDoLink(url);

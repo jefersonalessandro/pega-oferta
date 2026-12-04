@@ -161,7 +161,7 @@ export default function OfertasPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ texto: textoCola, aprovar: true, forcar_duplicada: forcar }),
       });
-      const data = (await res.json()) as { erro?: string; duplicada?: boolean };
+      const data = (await res.json()) as { erro?: string; duplicada?: boolean; trocado?: boolean };
       if (res.status === 409 && data.duplicada) {
         setDuplicadaAviso(true);
         setFeedback("Oferta repetida bloqueada pela deduplicacao.");
@@ -175,7 +175,11 @@ export default function OfertasPage() {
       setPreview(null);
       setDuplicadaAviso(false);
       setGavetaAberta(false);
-      setFeedback("Oferta salva com foto, tag aplicada e cupom registrado no Radar.");
+      setFeedback(
+        data.trocado
+          ? "Link trocado pelo seu meli.la na oferta que ja estava na fila."
+          : "Oferta salva com foto, tag aplicada e cupom registrado no Radar."
+      );
       await carregar();
     } finally {
       setCarregandoParse(false);

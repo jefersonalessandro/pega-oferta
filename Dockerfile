@@ -11,5 +11,7 @@ COPY . .
 RUN npm run build
 
 ENV NODE_ENV=production
+ENV PEGA_HOST=0.0.0.0
+ENV PEGA_WA_DIR=/app/dados/whatsapp
 EXPOSE 3000
-CMD ["npm", "run", "tudo"]
+CMD ["node", "scripts/tudo.mjs", "--producao"]

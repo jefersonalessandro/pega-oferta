@@ -2,12 +2,13 @@
 import crypto from "node:crypto";
 
 export const SENHA_MINIMA = 16;
-const SEGREDO_MINIMO = 32;
 
 export interface Pedido {
   metodo: string;
   caminho: string;
   cabecalhos: { get(nome: string): string | null };
+  /** Verdadeiro quando o pedido traz o segredo interno (conferido por quem chama). */
+  interno?: boolean;
 }
 
 export type Ambiente = Record<string, string | undefined>;
@@ -27,6 +28,8 @@ const PUBLICOS: RegExp[] = [
   /^\/vitrine$/,
   /^\/ir\/[^/]+$/,
   /^\/entrar\/[^/]+$/,
+  /^\/l\/[^/]+$/, // link curto proprio
+  /^\/bio$/, // pagina de link na bio
   /^\/_next\/static\/.+$/,
   /^\/logos\/[^/]+$/,
   /^\/icon\.svg$/,
@@ -74,14 +77,9 @@ function negar(pedido: Pedido, status: 401 | 403 | 503, mensagem: string, senhaE
 export function decidir(pedido: Pedido, ambiente: Ambiente): Decisao {
   const { metodo, caminho, cabecalhos } = pedido;
 
-  // 1. Coletor, piloto e servico do WhatsApp (segredo gerado a cada inicializacao).
-  const segredo = ambiente.PO_SEGREDO_INTERNO || "";
-  const recebido = cabecalhos.get("x-po-segredo") || "";
-  if (segredo.length >= SEGREDO_MINIMO && iguais(recebido, segredo)) {
+  // 1. Coletor e servico do WhatsApp.
+  if (pedido.interno === true) {
     return { liberar: true, via: "interno" };
-  }
-  if (cabecalhos.get("x-pega-interno") !== null) {
-    return negar(pedido, 401, "Acesso negado.");
   }
 
   // 2. Vitrine e links curtos.
@@ -89,11 +87,10 @@ export function decidir(pedido: Pedido, ambiente: Ambiente): Decisao {
     return { liberar: true, via: "publico" };
   }
 
-  // 3. API para automacoes: o proprio app confere o token. So vale com chave no servidor,
-  //    porque sem ela o app aceita qualquer pedido quando nao ha token cadastrado.
+  // 3. API para automacoes: o token e conferido logo depois, em protecao-api.
   const temToken =
     cabecalhos.get("authorization")?.startsWith("Bearer ") || Boolean(cabecalhos.get("x-api-key"));
-  if (caminho.startsWith("/api/v1/") && temToken && ambiente.PEGA_OFERTA_API_KEY) {
+  if (caminho.startsWith("/api/v1/") && temToken) {
     return { liberar: true, via: "token" };
   }
 

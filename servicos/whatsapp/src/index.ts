@@ -13,7 +13,11 @@
  * - POST /enviar           -> envia texto (ou foto + legenda) pela instancia escolhida
  */
 import http from "node:http";
+import { lookup } from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
+import crypto from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import makeWASocket, {
@@ -21,6 +25,7 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   isJidGroup,
+  S_WHATSAPP_NET,
   useMultiFileAuthState,
   type WASocket,
 } from "@whiskeysockets/baileys";
@@ -29,13 +34,61 @@ import QRCode from "qrcode";
 
 const HOST = process.env.WHATSAPP_HOST || "127.0.0.1";
 const PORT = Number(process.env.WHATSAPP_PORT) || 4320;
-const TOKEN = process.env.WHATSAPP_TOKEN || "";
 const APP_URL = (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
-// Identifica este servico para o site (segredo criado pelo scripts/tudo.mjs).
-const INTERNO: Record<string, string> = { "x-po-segredo": process.env.PO_SEGREDO_INTERNO || "" };
-const ESPELHO_FILE = path.resolve(process.cwd(), ".espelho.json");
-const INSTANCIAS_FILE = path.resolve(process.cwd(), ".instancias.json");
+// Pasta da sessao do WhatsApp. No servidor aponta para dentro do volume (PEGA_WA_DIR).
+const WA_DIR = path.resolve(process.env.PEGA_WA_DIR?.trim() || process.cwd());
+fsSync.mkdirSync(WA_DIR, { recursive: true });
+const ESPELHO_FILE = path.join(WA_DIR, ".espelho.json");
+const INSTANCIAS_FILE = path.join(WA_DIR, ".instancias.json");
 const CACHE_GRUPOS_TTL_MS = 5 * 60_000;
+
+/**
+ * Segredo compartilhado com o painel (dados/segredo-interno na raiz do projeto).
+ * Autentica os pedidos que chegam aqui e as chamadas que este servico faz ao painel.
+ */
+function lerSegredoInterno(): string {
+  const doEnv = (process.env.PEGA_SEGREDO_INTERNO || "").trim();
+  if (doEnv) return doEnv;
+  const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+  const dir = process.env.PEGA_DADOS_DIR || path.join(raiz, "dados");
+  fsSync.mkdirSync(dir, { recursive: true });
+  const arquivo = path.join(dir, "segredo-interno");
+  for (let i = 0; i < 5; i++) {
+    try {
+      const lido = fsSync.readFileSync(arquivo, "utf8").trim();
+      if (lido) return lido;
+    } catch {
+      /* ainda nao existe */
+    }
+    const novo = crypto.randomBytes(32).toString("hex");
+    const tmp = `${arquivo}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fsSync.writeFileSync(tmp, novo, { mode: 0o600 });
+      fsSync.linkSync(tmp, arquivo);
+      return novo;
+    } catch {
+      /* outro processo criou antes */
+    } finally {
+      try {
+        fsSync.unlinkSync(tmp);
+      } catch {
+        /* ja removido */
+      }
+    }
+  }
+  throw new Error(`Nao foi possivel criar ${arquivo}`);
+}
+const SEGREDO_INTERNO = lerSegredoInterno();
+// Token exigido de quem chama este servico: WHATSAPP_TOKEN, ou o segredo interno (padrao).
+const TOKEN = (process.env.WHATSAPP_TOKEN || "").trim() || SEGREDO_INTERNO;
+const CABECALHOS_PAINEL = { "Content-Type": "application/json", "x-pega-segredo": SEGREDO_INTERNO };
+
+function tokenConfere(recebido: string | string[] | undefined): boolean {
+  if (typeof recebido !== "string" || !recebido) return false;
+  const a = crypto.createHash("sha256").update(recebido).digest();
+  const b = crypto.createHash("sha256").update(TOKEN).digest();
+  return crypto.timingSafeEqual(a, b);
+}
 
 type Estado = "desconectado" | "aguardando_qr" | "reconectando" | "conectado";
 
@@ -62,6 +115,14 @@ interface InstanciaWa {
   gruposCache: GrupoInfo[];
   gruposCacheEm: number;
   buscandoGrupos: Promise<GrupoInfo[]> | null;
+  /** Quedas seguidas sem reabrir: define a espera da proxima tentativa. */
+  tentativas: number;
+  /** Quedas seguidas por sessao ruim (so apaga a sessao se insistir). */
+  sessaoRuim: number;
+  reconexao: ReturnType<typeof setTimeout> | null;
+  vigia: ReturnType<typeof setInterval> | null;
+  /** Motivo da ultima queda, para a tela e o log. */
+  ultimaQueda: string;
 }
 
 interface MsgCache {
@@ -77,11 +138,23 @@ const enviadosIds = new Set<string>();
 const processadosIds = new Set<string>();
 const nomesGrupos = new Map<string, string>();
 const historicoGrupos = new Map<string, MsgCache[]>();
+const LIMITE_IDS = 20_000;
+
+/** Guarda o id e esquece os mais antigos (Set mantem a ordem de insercao). */
+function lembrarId(conjunto: Set<string>, id: string) {
+  conjunto.add(id);
+  if (conjunto.size > LIMITE_IDS) {
+    for (const antigo of conjunto) {
+      conjunto.delete(antigo);
+      if (conjunto.size <= LIMITE_IDS * 0.8) break;
+    }
+  }
+}
 
 function dirDaInstancia(id: string): string {
   return id === "principal"
-    ? path.resolve(process.cwd(), ".sessao")
-    : path.resolve(process.cwd(), `.sessao-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`);
+    ? path.join(WA_DIR, ".sessao")
+    : path.join(WA_DIR, `.sessao-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`);
 }
 
 function criarRegistroInstancia(id: string, nome?: string): InstanciaWa {
@@ -102,6 +175,11 @@ function criarRegistroInstancia(id: string, nome?: string): InstanciaWa {
     gruposCache: [],
     gruposCacheEm: 0,
     buscandoGrupos: null,
+    tentativas: 0,
+    sessaoRuim: 0,
+    reconexao: null,
+    vigia: null,
+    ultimaQueda: "",
   };
   instancias.set(id, inst);
   return inst;
@@ -184,7 +262,7 @@ function detectarLojaRapida(texto: string): string {
 
 async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (processadosIds.has(item.id)) return;
-  processadosIds.add(item.id);
+  lembrarId(processadosIds, item.id);
 
   const nomeGrupo = nomesGrupos.get(item.jid) || item.jid;
   const origemLabel = `WhatsApp · ${nomeGrupo}`;
@@ -196,7 +274,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (pareceExpirado || pareceAcabando) {
     fetch(`${APP_URL}/api/cupons/status-auto`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...INTERNO },
+      headers: CABECALHOS_PAINEL,
       body: JSON.stringify({
         texto,
         status: pareceExpirado ? "expirado" : "acabando",
@@ -213,11 +291,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (temLink) {
     await fetch(`${APP_URL}/api/v1/ofertas`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-pega-interno": "1",
-        ...INTERNO,
-      },
+      headers: CABECALHOS_PAINEL,
       body: JSON.stringify({
         texto,
         disparar: false,
@@ -230,7 +304,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (temPistaCupom) {
     await fetch(`${APP_URL}/api/cupons/capturar`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...INTERNO },
+      headers: CABECALHOS_PAINEL,
       body: JSON.stringify({
         texto,
         origem_label: origemLabel,
@@ -364,6 +438,101 @@ async function atualizarCacheGrupos(inst: InstanciaWa, forcar = false): Promise<
   return inst.buscandoGrupos;
 }
 
+function agora() {
+  return new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+}
+
+const MOTIVOS: Record<number, string> = {
+  [DisconnectReason.connectionClosed]: "conexao fechada pelo WhatsApp",
+  [DisconnectReason.connectionLost]: "conexao perdida (rede ou computador dormiu)",
+  [DisconnectReason.connectionReplaced]: "a mesma sessao abriu em outro lugar",
+  [DisconnectReason.loggedOut]: "desconectado pelo celular",
+  [DisconnectReason.badSession]: "sessao com erro",
+  [DisconnectReason.restartRequired]: "o WhatsApp pediu para reiniciar",
+  [DisconnectReason.multideviceMismatch]: "multi-dispositivo recusado",
+  [DisconnectReason.forbidden]: "acesso recusado",
+  [DisconnectReason.unavailableService]: "servico do WhatsApp indisponivel",
+};
+
+/** Espera da proxima tentativa: 2s, 4s, 8s... ate 1 minuto (5 min se a sessao abriu em outro lugar). */
+function agendarReconexao(inst: InstanciaWa, motivo: string, esperaMinMs = 0) {
+  if (inst.reconexao) clearTimeout(inst.reconexao);
+  inst.tentativas++;
+  const espera = Math.max(esperaMinMs, Math.min(60_000, 2_000 * 2 ** Math.min(inst.tentativas - 1, 5)));
+  console.log(`[whatsapp:${inst.id}] ${agora()} caiu: ${motivo}. Reconectando em ${Math.round(espera / 1000)}s (tentativa ${inst.tentativas}).`);
+  inst.reconexao = setTimeout(() => {
+    inst.reconexao = null;
+    conectarInstancia(inst.id).catch((e) => {
+      console.log(`[whatsapp:${inst.id}] falha ao reconectar: ${e instanceof Error ? e.message : e}`);
+      agendarReconexao(inst, "falha ao abrir a conexao");
+    });
+  }, espera);
+}
+
+/**
+ * Vigia da conexao. Pega o socket "zumbi" (parece conectado, mas nada sai), que aparece depois
+ * de o computador dormir ou a rede trocar: forca a queda e o reconectar normal assume.
+ */
+function vigiar(inst: InstanciaWa, s: WASocket) {
+  if (inst.vigia) clearInterval(inst.vigia);
+  let ultimoTique = Date.now();
+  let ultimoPing = Date.now();
+  let falhas = 0;
+  let pingando = false;
+  inst.vigia = setInterval(async () => {
+    if (inst.sock !== s) {
+      if (inst.vigia) clearInterval(inst.vigia);
+      inst.vigia = null;
+      return;
+    }
+    const t = Date.now();
+    const pulo = t - ultimoTique;
+    ultimoTique = t;
+    // O relogio pulou: o computador dormiu. A conexao antiga quase nunca sobrevive.
+    if (pulo > 90_000) {
+      console.log(`[whatsapp:${inst.id}] ${agora()} o computador ficou parado ${Math.round(pulo / 60_000)} min; renovando a conexao.`);
+      s.end(new Error("computador dormiu")).catch(() => {});
+      return;
+    }
+    if (inst.estado !== "conectado" || pingando || t - ultimoPing < 3 * 60_000) return;
+    pingando = true;
+    ultimoPing = t;
+    try {
+      await s.query({ tag: "iq", attrs: { to: S_WHATSAPP_NET, type: "get", xmlns: "w:p" }, content: [{ tag: "ping", attrs: {} }] }, 20_000);
+      falhas = 0;
+    } catch {
+      falhas++;
+      if (falhas >= 2 && inst.sock === s) {
+        console.log(`[whatsapp:${inst.id}] ${agora()} o WhatsApp parou de responder; renovando a conexao.`);
+        s.end(new Error("sem resposta do WhatsApp")).catch(() => {});
+      }
+    } finally {
+      pingando = false;
+    }
+  }, 30_000);
+}
+
+/** Espera a instancia (re)conectar por ate `ms`. Evita falhar o envio no meio de uma reconexao curta. */
+async function esperarConexao(inst: InstanciaWa, ms: number): Promise<boolean> {
+  const fim = Date.now() + ms;
+  while (Date.now() < fim) {
+    if (inst.sock && inst.estado === "conectado") return true;
+    if (inst.estado === "aguardando_qr") return false;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return Boolean(inst.sock && inst.estado === "conectado");
+}
+
+function comPrazo<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    p,
+    new Promise<T>((_, rej) => {
+      timer = setTimeout(() => rej(new Error(msg)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 async function conectarInstancia(id = "principal", nome?: string) {
   const inst = criarRegistroInstancia(id, nome);
   await salvarInstancias();
@@ -395,6 +564,11 @@ async function conectarInstancia(id = "principal", nome?: string) {
       }
       if (u.connection === "open") {
         inst.estado = "conectado";
+        if (inst.tentativas > 0) console.log(`[whatsapp:${inst.id}] ${agora()} voltou depois de ${inst.tentativas} tentativa(s).`);
+        inst.tentativas = 0;
+        inst.sessaoRuim = 0;
+        inst.ultimaQueda = "";
+        vigiar(inst, s);
         inst.qrDataUrl = null;
         inst.numero = normalizarNumero(s.user?.id) || null;
         console.log(`[whatsapp:${inst.id}] conectado: ${inst.numero ?? "ok"}`);
@@ -404,19 +578,37 @@ async function conectarInstancia(id = "principal", nome?: string) {
       if (u.connection === "close") {
         const code = (u.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)
           ?.output?.statusCode;
+        const erroMsg = (u.lastDisconnect?.error as Error | undefined)?.message || "";
+        const motivo = (code && MOTIVOS[code]) || erroMsg || `codigo ${code ?? "?"}`;
         inst.sock = null;
-        if (code === DisconnectReason.loggedOut || code === DisconnectReason.badSession) {
+        inst.ultimaQueda = `${agora()}: ${motivo}`;
+        if (inst.vigia) clearInterval(inst.vigia);
+        inst.vigia = null;
+        // Sessao ruim costuma ser passageira: so apaga (e pede QR) se repetir varias vezes seguidas
+        if (code === DisconnectReason.badSession) inst.sessaoRuim++;
+        if (code === DisconnectReason.loggedOut || inst.sessaoRuim >= 5) {
+          console.log(`[whatsapp:${inst.id}] ${agora()} ${motivo}: sessao apagada, leia o QR de novo em Conexoes.`);
           await fs.rm(inst.sessaoDir, { recursive: true, force: true });
           inst.estado = "desconectado";
           inst.qrDataUrl = null;
           inst.numero = null;
           inst.gruposCache = [];
+          inst.tentativas = 0;
+          inst.sessaoRuim = 0;
           return;
         }
-        inst.estado = "desconectado";
+        inst.estado = "reconectando";
         inst.qrDataUrl = null;
         if (fsSync.existsSync(path.join(inst.sessaoDir, "creds.json"))) {
-          setTimeout(() => conectarInstancia(inst.id).catch(() => {}), 4000);
+          // Reiniciar pedido pelo WhatsApp e normal (logo depois do QR): volta na hora
+          if (code === DisconnectReason.restartRequired) {
+            inst.tentativas = 0;
+            setTimeout(() => conectarInstancia(inst.id).catch(() => agendarReconexao(inst, "falha ao reiniciar")), 500);
+          } else {
+            agendarReconexao(inst, motivo, code === DisconnectReason.connectionReplaced ? 5 * 60_000 : 0);
+          }
+        } else {
+          inst.estado = "desconectado";
         }
       }
     });
@@ -456,7 +648,7 @@ async function conectarInstancia(id = "principal", nome?: string) {
             if (telefone) {
               fetch(`${APP_URL}/api/crm/auto`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json", ...INTERNO },
+                headers: CABECALHOS_PAINEL,
                 body: JSON.stringify({
                   telefone,
                   nome: msg.pushName || "",
@@ -494,13 +686,30 @@ function resumirInstancia(i: InstanciaWa) {
     qr: i.qrDataUrl,
     numero: i.numero,
     grupos_count: i.gruposCache.length,
+    ultima_queda: i.ultimaQueda,
   };
+}
+
+/** Envio com prazo: se o socket travou, derruba a conexao (o vigia reconecta) em vez de pendurar. */
+async function enviarComPrazo(inst: InstanciaWa, jid: string, conteudo: Parameters<WASocket["sendMessage"]>[1]) {
+  const s = inst.sock;
+  if (!s) throw new Error("O WhatsApp esta reconectando. Tente de novo em instantes.");
+  try {
+    return await comPrazo(s.sendMessage(jid, conteudo), 60_000, "O WhatsApp nao respondeu ao envio em 60s.");
+  } catch (e) {
+    if (e instanceof Error && e.message.includes("60s") && inst.sock === s) {
+      console.log(`[whatsapp:${inst.id}] ${agora()} envio travou; renovando a conexao.`);
+      s.end(new Error("envio travado")).catch(() => {});
+    }
+    throw e;
+  }
 }
 
 function resolverInstanciaParaEnvio(idDesejado?: string): InstanciaWa | undefined {
   if (idDesejado && instancias.has(idDesejado)) {
     const chosen = instancias.get(idDesejado)!;
-    if (chosen.sock && chosen.estado === "conectado") return chosen;
+    // Numero escolhido caiu: NAO manda por outro numero (ele pode nem estar no grupo)
+    return chosen.sock && chosen.estado === "conectado" ? chosen : undefined;
   }
   const principal = instancias.get("principal");
   if (principal?.sock && principal.estado === "conectado") return principal;
@@ -519,9 +728,78 @@ function responder(res: http.ServerResponse, status: number, dados: unknown) {
   res.end(JSON.stringify(dados));
 }
 
+// ---------- Foto da oferta: so baixa de endereco publico (nada de 127.0.0.1 / rede interna) ----------
+const ipsBloqueados = new BlockList();
+for (const [r, b] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4]] as const) {
+  ipsBloqueados.addSubnet(r, b, "ipv4");
+}
+for (const [r, b] of [["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const) {
+  ipsBloqueados.addSubnet(r, b, "ipv6");
+}
+function ipPrivado(ip: string): boolean {
+  const v = ip.replace(/^\[|\]$/g, "").split("%")[0].toLowerCase();
+  const m4 = v.match(/^(?:::ffff:|::|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/);
+  if (m4) return ipsBloqueados.check(m4[1], "ipv4");
+  const mh = v.match(/^(?:::ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mh) {
+    const a = parseInt(mh[1], 16), b = parseInt(mh[2], 16);
+    return ipsBloqueados.check(`${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`, "ipv4");
+  }
+  const t = isIP(v);
+  if (t === 4) return ipsBloqueados.check(v, "ipv4");
+  if (t === 6) return ipsBloqueados.check(v, "ipv6");
+  return true;
+}
+async function urlPublica(url: string): Promise<boolean> {
+  let u: URL;
+  try { u = new URL(url); } catch { return false; }
+  if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) return false;
+  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!host || host === "localhost" || host.endsWith(".localhost")) return false;
+  if (isIP(host)) return !ipPrivado(host);
+  try {
+    const ips = await lookup(host, { all: true, verbatim: true });
+    return ips.length > 0 && ips.every((r) => !ipPrivado(r.address));
+  } catch {
+    return false;
+  }
+}
+/** Baixa a foto checando cada redirecionamento. null = nao baixa (manda so o texto). */
+async function baixarImagemSegura(url: string): Promise<Buffer | null> {
+  let atual = url;
+  for (let pulo = 0; pulo <= 5; pulo++) {
+    if (!(await urlPublica(atual))) return null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const r = await fetch(atual, { redirect: "manual", signal: ctrl.signal });
+      const local = r.headers.get("location");
+      if (r.status >= 300 && r.status < 400 && local) {
+        await r.body?.cancel().catch(() => {});
+        atual = new URL(local, atual).toString();
+        continue;
+      }
+      if (!r.ok || !(r.headers.get("content-type") || "").startsWith("image/")) return null;
+      const buf = Buffer.from(await r.arrayBuffer());
+      return buf.length > 0 && buf.length <= 8 * 1024 * 1024 ? buf : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
 const server = http.createServer(async (req, res) => {
-  if (TOKEN && req.headers["x-whatsapp-token"] !== TOKEN) {
+  if (!tokenConfere(req.headers["x-whatsapp-token"])) {
     return responder(res, 401, { erro: "Token invalido." });
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    const tipo = String(req.headers["content-type"] || "").toLowerCase();
+    if (tipo && !tipo.startsWith("application/json")) {
+      return responder(res, 415, { erro: "Envie o corpo como application/json." });
+    }
   }
 
   const urlObj = new URL(req.url || "/", `http://${HOST}:${PORT}`);
@@ -656,9 +934,22 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && rota === "/enviar") {
       const body = await lerJson(req);
       const instParam = String(body.instancia || "").trim() || undefined;
-      const inst = resolverInstanciaParaEnvio(instParam);
+      let inst = resolverInstanciaParaEnvio(instParam);
+      // Caiu ha pouco e esta voltando: espera um pouco antes de desistir do envio
+      if (!inst) {
+        const alvo =
+          instParam && instancias.has(instParam)
+            ? instancias.get(instParam)
+            : Array.from(instancias.values()).find((i) => i.estado === "reconectando");
+        if (alvo?.estado === "reconectando" && (await esperarConexao(alvo, 25_000))) inst = resolverInstanciaParaEnvio(instParam);
+      }
       if (!inst?.sock) {
-        return responder(res, 503, { erro: "WhatsApp desconectado. Escaneie o QR Code em Conexoes." });
+        return responder(res, 503, {
+          erro:
+            instParam && instancias.has(instParam)
+              ? `O WhatsApp "${instancias.get(instParam)!.nome}" desse grupo esta desconectado. Reconecte em Conexoes.`
+              : "WhatsApp desconectado. Escaneie o QR Code em Conexoes.",
+        });
       }
       const destinoRaw = String(body.destino || "").trim();
       const texto = String(body.texto || "").trim();
@@ -676,20 +967,23 @@ const server = http.createServer(async (req, res) => {
         try {
           const limpo = imagemBase64.replace(/^data:image\/\w+;base64,/, "");
           const buf = Buffer.from(limpo, "base64");
-          sent = await inst.sock.sendMessage(jid, { image: buf, caption: texto });
+          sent = await enviarComPrazo(inst, jid, { image: buf, caption: texto });
         } catch {
-          sent = await inst.sock.sendMessage(jid, { text: texto });
+          sent = await enviarComPrazo(inst, jid, { text: texto });
         }
       } else if (imagemUrl && /^https?:\/\//i.test(imagemUrl)) {
         try {
-          sent = await inst.sock.sendMessage(jid, { image: { url: imagemUrl }, caption: texto });
+          const foto = await baixarImagemSegura(imagemUrl);
+          sent = foto
+            ? await enviarComPrazo(inst, jid, { image: foto, caption: texto })
+            : await enviarComPrazo(inst, jid, { text: texto });
         } catch {
-          sent = await inst.sock.sendMessage(jid, { text: texto });
+          sent = await enviarComPrazo(inst, jid, { text: texto });
         }
       } else {
-        sent = await inst.sock.sendMessage(jid, { text: texto });
+        sent = await enviarComPrazo(inst, jid, { text: texto });
       }
-      if (sent?.key?.id) enviadosIds.add(sent.key.id);
+      if (sent?.key?.id) lembrarId(enviadosIds, sent.key.id);
       return responder(res, 200, { ok: true, id: sent?.key?.id || null, instancia: inst.id });
     }
 
@@ -697,6 +991,15 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     responder(res, 500, { erro: err instanceof Error ? err.message : "Erro interno" });
   }
+});
+
+// A biblioteca do WhatsApp as vezes solta um erro fora de qualquer try (ex.: consulta que estava
+// no ar quando a conexao caiu). Sem isso o Node derruba o servico inteiro e o WhatsApp "cai".
+process.on("unhandledRejection", (e) => {
+  console.log(`[whatsapp] ${agora()} erro solto ignorado: ${e instanceof Error ? e.message : String(e)}`);
+});
+process.on("uncaughtException", (e) => {
+  console.log(`[whatsapp] ${agora()} erro inesperado ignorado: ${e instanceof Error ? e.stack || e.message : String(e)}`);
 });
 
 carregarInstanciasSalvas();

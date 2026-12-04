@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { decidir, LimitadorDeTentativas } from "./lib/portao";
+import { protegerApi } from "./lib/protecao-api";
+import { ehChamadaInterna } from "./lib/segredo-interno";
 
 // Roda em TODAS as rotas (sem "matcher"), para nada ficar de fora por esquecimento.
 export const config = { runtime: "nodejs" };
@@ -37,7 +39,12 @@ function origemDoVisitante(req: NextRequest): string {
 
 export function middleware(req: NextRequest): NextResponse {
   const decisao = decidir(
-    { metodo: req.method, caminho: req.nextUrl.pathname, cabecalhos: req.headers },
+    {
+      metodo: req.method,
+      caminho: req.nextUrl.pathname,
+      cabecalhos: req.headers,
+      interno: ehChamadaInterna(req.headers),
+    },
     process.env
   );
 
@@ -49,7 +56,9 @@ export function middleware(req: NextRequest): NextResponse {
 
   if (decisao.liberar) {
     if (decisao.via === "senha") limitador.limpar(ip);
-    return comCabecalhos(NextResponse.next());
+    // Segunda porta: a API ainda exige o login do proprio sistema, token ou segredo interno.
+    const ehApi = /^\/api(\/|$)/i.test(req.nextUrl.pathname);
+    return comCabecalhos(ehApi ? protegerApi(req) : NextResponse.next());
   }
 
   if (decisao.senhaErrada) {

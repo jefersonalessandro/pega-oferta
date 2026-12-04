@@ -19,6 +19,12 @@ export async function PATCH(
     return NextResponse.json({ erro: "Oferta nao encontrada." }, { status: 404 });
   }
 
+  if (body.status !== undefined && !["nova", "aprovada", "enviada", "descartada"].includes(body.status)) {
+    return NextResponse.json({ erro: "Status invalido." }, { status: 400 });
+  }
+  if (typeof body.preco === "number" && !(Number.isFinite(body.preco) && body.preco >= 0)) {
+    return NextResponse.json({ erro: "Preco invalido." }, { status: 400 });
+  }
   if (body.status) {
     db.prepare("UPDATE ofertas SET status = ? WHERE id = ?").run(body.status, id);
   }

@@ -52,9 +52,9 @@ test("vitrine publica continua abrindo", async () => {
 
 test("com a senha o dono entra", async () => {
   const headers = { authorization: basic };
-  for (const c of ["/instalar", "/api/config", "/api/tokens"]) {
-    assert.equal((await status(c, { headers })).status, 200, c);
-  }
+  assert.equal((await status("/instalar", { headers })).status, 200);
+  // Depois da senha do servidor, a API ainda pede o login do proprio sistema.
+  assert.equal((await status("/api/config", { headers })).status, 401);
 });
 
 test("API v1: chave certa entra, chave errada nao", async () => {
@@ -81,10 +81,10 @@ test("servico do WhatsApp entra com o segredo interno, e so com ele", async () =
   const enviar = (segredo) =>
     status("/api/v1/ofertas", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-pega-interno": "1", "x-po-segredo": segredo },
+      headers: { "Content-Type": "application/json", "x-pega-segredo": segredo },
       body: JSON.stringify({ texto: "Teste R$ 10 https://exemplo.test/produto", disparar: false }),
     });
-  assert.notEqual((await enviar(process.env.PO_SEGREDO_INTERNO)).status, 401);
+  assert.notEqual((await enviar(process.env.PEGA_SEGREDO_INTERNO)).status, 401);
   assert.equal((await enviar("e".repeat(64))).status, 401);
 });
 

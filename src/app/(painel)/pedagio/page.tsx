@@ -5,10 +5,10 @@ const ITENS: ItemPedagio[] = [
   {
     id: "x",
     tag: "X",
-    titulo: "Seguir o @mongarde_ no X",
+    titulo: "Seguir o @mongarde no X",
     texto: "É onde saem os próximos repositórios abertos e as automações novas.",
     acao: "Seguir",
-    link: "https://x.com/mongarde_",
+    link: "https://x.com/mongarde",
   },
   {
     id: "mvd",

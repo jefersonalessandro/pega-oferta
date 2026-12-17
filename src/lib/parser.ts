@@ -10,7 +10,8 @@ import {
 import type { Marca } from "./db";
 import { extrairMetadadosUrl } from "./scraper-og";
 import { resolverMeuLink } from "./meu-link";
-import { finalizarLinkAfiliado } from "./shopee-api";
+import { finalizarLinkAfiliado, fotoProdutoShopee } from "./shopee-api";
+import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
 import { extrairPrecos } from "./preco";
 
 export { extrairPrecos };
@@ -265,7 +266,9 @@ export function formatarMensagemOferta(
 
 export async function parsearTextoOferta(
   textoBruto: string,
-  marca: Marca
+  marca: Marca,
+  /** Mensagem copiada de grupo/canal: so vale a foto da pagina do produto (nunca logo ou banner). */
+  exigirFotoDaLoja = false
 ): Promise<OfertaParseada> {
   // Link curto da propria pessoa (Compartilhar do Mercado Livre): vai como esta na mensagem.
   const meu = await resolverMeuLink(extrairUrls(textoBruto), marca);
@@ -275,8 +278,15 @@ export async function parsearTextoOferta(
   const meta = meu
     ? { imagemUrl: meu.imagem, tituloPagina: meu.titulo }
     : urlExpandida
-      ? await extrairMetadadosUrl(urlExpandida)
+      ? await extrairMetadadosUrl(urlExpandida, exigirFotoDaLoja)
       : { imagemUrl: "", tituloPagina: "" };
+  // A pagina nao entregou a foto: Mercado Livre pelo Chrome logado, Shopee pela API de afiliados.
+  // (Se ainda assim faltar, a rota /api/v1/ofertas usa a foto da mensagem do grupo como reserva.)
+  if (urlExpandida && !meta.imagemUrl) {
+    meta.imagemUrl =
+      (await extrairFotoProdutoMercadoLivre(urlExpandida).catch(() => "")) ||
+      (await fotoProdutoShopee(urlExpandida).catch(() => ""));
+  }
   const lido = extrairPrecos(textoBruto);
   const { precoAntigo, descontoPct } = lido;
   const preco = lido.preco || meu?.preco || 0;

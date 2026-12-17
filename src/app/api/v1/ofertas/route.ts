@@ -48,16 +48,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ erro: "Marca nao encontrada." }, { status: 404 });
   }
 
-  const parseada = await parsearTextoOferta(body.texto, marca);
+  const origemLabel = (body.origem_label || "").trim() || "API / Extensao";
+  // Mensagem espelhada de grupo/canal: a foto que veio junto e a do grupo, nao a do produto
+  const espelhada = /^(WhatsApp|Telegram) · /.test(origemLabel);
+  const parseada = await parsearTextoOferta(body.texto, marca, espelhada);
   if (jaExisteRecente(parseada.hash_dedup)) {
     return NextResponse.json({ duplicada: true, parseada }, { status: 409 });
   }
 
   const id = gerarId("ofr");
-  const origemLabel = (body.origem_label || "").trim() || "API / Extensao";
-  // A foto da loja vale mais; a reserva (foto da mensagem do grupo) entra quando a loja nao entrega.
+  // Ordem da foto: 1) a enviada pela extensao/API (nunca a de grupo espelhado, que costuma ser
+  // logo/arte do concorrente); 2) a foto da loja; 3) reserva = foto da mensagem do grupo; 4) sem foto.
   const imagem =
-    (body.imagem_url || "").trim() || parseada.imagem_url || (body.imagem_reserva || "").trim();
+    (espelhada ? "" : (body.imagem_url || "").trim()) ||
+    parseada.imagem_url ||
+    (body.imagem_reserva || "").trim();
   const statusInicial = body.disparar ? "aprovada" : "nova";
 
   const criadoEm =

@@ -746,7 +746,7 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
     `);
 
     for (const post of novos) {
-      const oferta = await parsearTextoOferta(post.texto, marca);
+      const oferta = await parsearTextoOferta(post.texto, marca, true);
       // Recado, enquete, sorteio: sem preco e sem cupom nao e oferta
       if (oferta.preco <= 0 && !oferta.cupom) {
         res.filtradas++;
@@ -775,7 +775,8 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
           oferta.cupom,
           oferta.url_original,
           oferta.url_afiliado,
-          oferta.imagem_url || post.foto,
+          // So a foto da pagina do produto: a foto do post costuma ser a arte/logo do canal
+          oferta.imagem_url,
           oferta.hash_dedup,
           fonte.nome,
           post.texto.slice(0, 2000),

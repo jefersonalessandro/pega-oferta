@@ -1,3 +1,5 @@
+<p align="center"><a href="#bugs-e-prs"><img src="https://img.shields.io/badge/%F0%9F%90%9E%20Bugs%20e%20PRs-leia%20antes%20de%20abrir-ef4444?style=for-the-badge" alt="Bugs e PRs: leia antes de abrir"></a></p>
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo-escuro.png">
@@ -6,6 +8,29 @@
 </p>
 
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
+
+
+## 📸 Foto do produto, WhatsApp sempre conectado e preço com frete (v1.4.1)
+
+- 📸 **Oferta de canal do Telegram e de grupo do WhatsApp sai com a foto do produto**, não mais com a arte ou o logo do grupo. A foto vem da página do produto na loja:
+  - **Amazon** e **AliExpress**: direto da página do produto.
+  - **Mercado Livre**: o ML barra robô, então o pega abre a página no Chrome com o seu login. Faça login uma vez em **Contas de Afiliado → Mercado Livre → "Entrar no Mercado Livre (foto dos produtos)"** e feche a janela.
+  - **Shopee**: pela API de afiliados (AppID e Secret em Contas de Afiliado).
+  - Se não der para pegar a foto da loja, a oferta sai sem foto, nunca com a imagem do grupo.
+- 📱 **WhatsApp conectado de vez**:
+  - Erro desconhecido do servidor do WhatsApp não apaga mais a sessão (era o "pediu QR de novo depois de horas").
+  - "Saiu pelo celular" é conferido duas vezes antes de apagar.
+  - Um vigia a cada minuto destrava reconexão presa.
+  - No Mac, o `npm run tudo` não deixa o computador dormir enquanto roda (a tela ainda apaga; `PEGA_DEIXAR_DORMIR=1` desliga).
+  - Cada queda fica registrada em `dados/whatsapp-quedas.log`.
+- 💰 **Preço com frete**:
+  - "Fone com frete Full/Prime/rápido por R$ 99,90" saía sem preço. Agora sai R$ 99,90.
+  - "Fone R$ 99,90 + frete para o Rio de Janeiro R$ 15,00" e "frete para SP: a partir de R$ 15,00" saíam com R$ 15,00. Agora sai R$ 99,90.
+  - Testado com milhares de jeitos de escrever o frete: `npm test`.
+
+A ideia da foto do produto veio do Vittor ([Ofertaço](https://x.com/ofertacodagaler)), e os casos de preço com frete, do [@robsonrogerio](https://x.com/robsonrogerio). Valeu, Ofertaço e Robson! 🔥
+
+Para atualizar: `git pull`, `npm install` e reinicie o `npm run tudo`.
 
 
 ## 📈 Outras Redes, Rastreamento e WhatsApp que não cai (v1.4.0)
@@ -243,7 +268,7 @@ Valeu ao [@eduardomrigo](https://x.com/eduardomrigo) pelo toque.
 
 O Pega Oferta é grátis para sempre. O pedágio é outro, e não custa nada:
 
-1. Seguir o **[@mongarde_](https://x.com/mongarde_)** no X.
+1. Seguir o **[@mongarde](https://x.com/mongarde)** no X.
 2. Cadastrar o seu projeto no ranking do **[mamaevireidev.com.br](https://mamaevireidev.com.br)**.
 3. Dar uma força ao **[Clara Finance](https://github.com/cesaroeduardo/clara-finance?utm_source=mamaevireidev&utm_medium=ranking&utm_campaign=clara-finance&mvd_cid=zVTQdltE9CLQS7Yf)**, projeto de um amigo (uma estrela já ajuda).
 4. Seguir o **[@joaoedicao](https://x.com/joaoedicao)** no X.
@@ -411,6 +436,18 @@ scripts/tudo.mjs    sobe tudo junto + coletor de 20s + piloto
 
 Ao usar o pega-oferta você aceita os **[Termos de uso](TERMOS.md)**. O resumo: o software roda na **sua** máquina e o autor não tem acesso a ela. **Cada um é responsável pelo próprio grupo**: o que divulga, as regras dos programas de afiliados e das plataformas (inclusive o risco de banimento no WhatsApp), a LGPD e os termos dos sites de terceiros que ligar como fonte. O painel pede o aceite na criação da conta e de novo a cada versão nova dos termos.
 
-O pega-oferta não tem parceria com nenhuma loja, agregador ou plataforma citada. Se você é dono de um site usado como fonte e não quer que ele apareça, abra uma issue ou fale com o [@mongarde_](https://x.com/mongarde_) que a fonte sai do projeto.
+O pega-oferta não tem parceria com nenhuma loja, agregador ou plataforma citada. Se você é dono de um site usado como fonte e não quer que ele apareça, abra uma issue ou fale com o [@mongarde](https://x.com/mongarde) que a fonte sai do projeto.
 
-MIT. Use, mude, venda o seu grupo com ele. Só não esquece de seguir o [@mongarde_](https://x.com/mongarde_).
+MIT. Use, mude, venda o seu grupo com ele. Só não esquece de seguir o [@mongarde](https://x.com/mongarde).
+
+## Bugs e PRs
+
+**Este projeto é de vocês.** O código está inteiro aqui, de graça. Baixe, modifique, adapte para o seu cliente, venda, monte sua empresa em cima dele e vá ganhar dinheiro. Sério, fique à vontade: foi para isso que ele foi aberto.
+
+**Não aceitamos Pull Requests.** 🙏 Não é falta de humildade: PR foge do escopo do projeto e atrapalha o desenvolvimento local. Quer algo diferente? Faça um fork e deixe do seu jeito. Os Pull Requests estão desligados neste repositório.
+
+**Achou um bug ou um problema?** Abra uma [issue](../../issues) contando o que aconteceu e como reproduzir. A gente vai ter o maior prazer do mundo em corrigir. 💚
+
+**Não colocamos empresas comerciais nos nossos projetos.** Todas as funções são grátis, 0800, para todo mundo. Integração, patrocínio ou serviço pago de terceiro não entra, nem por PR nem por issue.
+
+**Bots abrindo PR e issue automática:** economizem seus tokens. Vão ser fechados sem leitura. 😄

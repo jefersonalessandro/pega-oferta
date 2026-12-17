@@ -205,8 +205,8 @@ export function TelaAcesso({
 
         <p className="ac-pedagio">
           Grátis e aberto. O pedágio é seguir{" "}
-          <a href="https://x.com/mongarde_" target="_blank" rel="noreferrer">
-            @mongarde_
+          <a href="https://x.com/mongarde" target="_blank" rel="noreferrer">
+            @mongarde
           </a>{" "}
           e{" "}
           <a href="https://x.com/joaoedicao" target="_blank" rel="noreferrer">

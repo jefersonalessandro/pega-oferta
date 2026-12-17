@@ -431,7 +431,7 @@ export default function PassoOnboardingPage() {
                     Antes de começar, o pedágio
                   </p>
                   <p className="mt-0.5 text-xs text-tinta-3">
-                    Quatro cliques que não custam nada e ajudam quem fez (@mongarde_ e @joaoedicao).
+                    Quatro cliques que não custam nada e ajudam quem fez (@mongarde e @joaoedicao).
                   </p>
                 </div>
                 <ArrowRight className="h-4 w-4 shrink-0 text-tinta-3" />

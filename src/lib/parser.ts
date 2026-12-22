@@ -10,6 +10,7 @@ import {
 import type { Marca } from "./db";
 import { extrairMetadadosUrl } from "./scraper-og";
 import { resolverMeuLink } from "./meu-link";
+import { fotoLembradaML } from "./foto-ml";
 import { finalizarLinkAfiliado, fotoProdutoShopee } from "./shopee-api";
 import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
 import { extrairPrecos } from "./preco";
@@ -283,6 +284,7 @@ export async function parsearTextoOferta(
       : { imagemUrl: "", tituloPagina: "" };
   // A pagina nao entregou a foto: Mercado Livre pelo Chrome logado, Shopee pela API de afiliados.
   // (Se ainda assim faltar, a rota /api/v1/ofertas usa a foto da mensagem do grupo como reserva.)
+  if (urlExpandida && !meta.imagemUrl) meta.imagemUrl = fotoLembradaML(urlExpandida);
   if (urlExpandida && !meta.imagemUrl) {
     meta.imagemUrl =
       (await extrairFotoProdutoMercadoLivre(urlExpandida).catch(() => "")) ||

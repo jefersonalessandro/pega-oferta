@@ -28,7 +28,7 @@ export const NICHOS: Nicho[] = [
       "ryzen", "intel", "memoria ram", "teclado", "mouse", "webcam", "roteador", "impressora", "fone",
       "headset", "earbud", "caixa de som", "soundbar", "tv!", "smart tv", "televis", "tablet", "ipad",
       "kindle", "smartwatch", "smartband", "apple watch", "carregador", "power bank", "cabo usb",
-      "filtro de linha", "alexa", "echo dot", "projetor", "camera", "drone", "pendrive", "cartao de memoria",
+      "filtro de linha", "alexa", "echo dot", "projetor", "camera", "drone", "dji!", "fpv!", "fimi!", "pendrive", "cartao de memoria",
       "water cooler", "gabinete", "fonte atx", "nobreak", "airpods", "jbl",
     ],
     fontes: [promobit("informatica", "Informática"), promobit("eletronicos-audio-e-video", "Eletrônicos, Áudio e Vídeo")],
@@ -202,9 +202,15 @@ const PADROES = NICHOS.map((n) => ({
   }),
 }));
 
+/** "Jogo de panelas" nao e videogame: tira so o "jogo de" e deixa o resto valer. */
+const JOGO_DE_CASA =
+  / (?:jogo|jogos|conjunto) de (panela|talher|copo|taca|prato|jantar|faca|cozinha|toalha|banho|banheiro|tapete|sofa|mesa|ferramenta|pote|xicara|assadeira|forma)/g;
+/** "Parafusadeira com bateria e carregador": o carregador e acessorio, o produto e outro. */
+const CARREGADOR_INCLUSO = / (?:com|e|mais|\+|bateria|baterias) carregador(?= )/g;
+
 /** Descobre os nichos de uma oferta pelo titulo (pode ser mais de um). */
 export function classificarNichos(titulo: string): string[] {
-  const t = normalizar(titulo);
+  const t = normalizar(titulo).replace(JOGO_DE_CASA, " $1").replace(CARREGADOR_INCLUSO, " ");
   return PADROES.filter((p) => p.testes.some((re) => re.test(t))).map((p) => p.id);
 }
 

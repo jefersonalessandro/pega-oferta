@@ -13,6 +13,7 @@ import { resolverMeuLink } from "./meu-link";
 import { finalizarLinkAfiliado, fotoProdutoShopee } from "./shopee-api";
 import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
 import { extrairPrecos } from "./preco";
+import { escolherTitulo } from "./titulo";
 
 export { extrairPrecos };
 
@@ -292,7 +293,7 @@ export async function parsearTextoOferta(
   const preco = lido.preco || meu?.preco || 0;
   const cupom = extrairCupom(textoBruto);
   const tituloExtraido = extrairTitulo(textoBruto);
-  const titulo = tituloExtraido === "Oferta sem titulo" && meta.tituloPagina ? meta.tituloPagina.slice(0, 140) : tituloExtraido;
+  const titulo = escolherTitulo(tituloExtraido, meta.tituloPagina, urlExpandida);
 
   const conv = meu
     ? { urlAfiliado: meu.curto, loja: "mercadolivre" as LojaDetectada, convertido: true }

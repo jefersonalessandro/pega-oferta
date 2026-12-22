@@ -1,7 +1,7 @@
 // Rode com: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ehTituloGenerico, escolherTitulo, tituloDoLinkMercadoLivre } from "../src/lib/titulo.ts";
+import { ehTituloGenerico, escolherTitulo, semMarcacaoDeLoja, tituloDoLinkMercadoLivre } from "../src/lib/titulo.ts";
 
 const LINK = "https://www.mercadolivre.com.br/drone-dli-air-one-com-gps/p/MLB75880596?matt_word=x";
 
@@ -24,4 +24,8 @@ test("le os dois formatos de link", () => {
   assert.equal(tituloDoLinkMercadoLivre("https://produto.mercadolivre.com.br/MLB-123456-fone-bluetooth-jbl-_JM"), "Fone bluetooth jbl");
   assert.equal(tituloDoLinkMercadoLivre("https://www.mercadolivre.com.br/p/MLB1"), "");
   assert.equal(tituloDoLinkMercadoLivre("https://mercadolivre.com.br.golpe.com/abc-def/p/MLB1"), "");
+});
+test("tira a marcacao da loja", () => {
+  assert.equal(semMarcacaoDeLoja("Smartphone Moto G06 - 256GB(#Mercado Livre)"), "Smartphone Moto G06 - 256GB");
+  assert.equal(semMarcacaoDeLoja("Ventilador Azul (220, Volts)(#Amazon)"), "Ventilador Azul (220, Volts)");
 });

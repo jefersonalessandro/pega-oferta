@@ -48,3 +48,8 @@ export function escolherTitulo(daMensagem: string, daPagina: string, link: strin
   if (!ehTituloGenerico(daMensagem)) return daMensagem;
   return (limparTituloPagina(daPagina) || tituloDoLinkMercadoLivre(link) || daMensagem).slice(0, 140);
 }
+
+/** Tira a marcacao da loja que o canal cola no titulo: "Fone JBL(#Mercado Livre)" -> "Fone JBL". */
+export function semMarcacaoDeLoja(titulo: string): string {
+  return (titulo || "").replace(/\s*[([]\s*#[^)\]]{2,30}[)\]]/g, "").trim();
+}

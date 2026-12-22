@@ -13,7 +13,7 @@ import { resolverMeuLink } from "./meu-link";
 import { finalizarLinkAfiliado, fotoProdutoShopee } from "./shopee-api";
 import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
 import { extrairPrecos } from "./preco";
-import { escolherTitulo } from "./titulo";
+import { escolherTitulo, semMarcacaoDeLoja } from "./titulo";
 
 export { extrairPrecos };
 
@@ -164,7 +164,7 @@ function limparUrlPlaceholder(urlStr: string): string {
 export function extrairTitulo(texto: string): string {
   const linhas = texto
     .split(/\r?\n/)
-    .map((l) => limparTituloOferta(l.replace(/https?:\/\/\S+/gi, "")))
+    .map((l) => limparTituloOferta(semMarcacaoDeLoja(l.replace(/https?:\/\/\S+/gi, ""))))
     .filter((l) => l.length >= 6);
 
   const candidata =

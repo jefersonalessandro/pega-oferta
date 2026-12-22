@@ -36,9 +36,9 @@ function falaDoFrete(meio: string): boolean {
   );
 }
 
-/** Outros valores que nao sao o preco do produto: parcela, minimo de compra, cashback. */
+/** Outros valores que nao sao o preco do produto: parcela, minimo de compra, cashback, valor e limite de cupom. */
 const VALOR_QUE_NAO_E_PRECO = new RegExp(
-  `(?:\\d{1,2}\\s*x\\s*(?:de\\s*)?|parcelas?\\s+de\\s*|acima\\s+de\\s*|compras?\\s+(?:a\\s+partir\\s+)?de\\s*|m[ií]nimo\\s+(?:de\\s*)?|cashback\\s+(?:de\\s*)?|economi[az]e?\\s+(?:de\\s*)?)R\\$\\s*[\\d.,]+`,
+  `(?:\\d{1,2}\\s*x\\s*(?:de\\s*)?|parcelas?\\s+de\\s*|acima\\s+de\\s*|compras?\\s+(?:a\\s+partir\\s+)?de\\s*|m[ií]nimo\\s+(?:de\\s*)?|cashback\\s+(?:de\\s*)?|economi[az]e?\\s+(?:de\\s*)?|limite\\s*(?:de\\s*|:\\s*)?)R\\$\\s*[\\d.,]+|R\\$\\s*\\d[\\d.,]*\\s*(?:de\\s+)?(?:off|desconto)\\b`,
   "gi"
 );
 

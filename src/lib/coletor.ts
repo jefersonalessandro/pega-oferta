@@ -775,8 +775,9 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
           oferta.cupom,
           oferta.url_original,
           oferta.url_afiliado,
-          // So a foto da pagina do produto: a foto do post costuma ser a arte/logo do canal
-          oferta.imagem_url,
+          // 1) foto da pagina do produto; 2) reserva: a foto do post (o Mercado Livre costuma nao
+          // entregar a pagina ao servidor). Mesma ordem usada nos grupos espelhados do WhatsApp.
+          oferta.imagem_url || post.foto,
           oferta.hash_dedup,
           fonte.nome,
           post.texto.slice(0, 2000),

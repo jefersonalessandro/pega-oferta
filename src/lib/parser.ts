@@ -130,7 +130,7 @@ export async function urlDaLojaNaMensagem(texto: string): Promise<{ encontrada: 
 export function limparTituloOferta(raw: string): string {
   return (raw || "")
     .replace(/[\uFE0F\u200D]/g, "")
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{23E9}-\u{23FF}\u{231A}\u{231B}]/gu, "")
     .replace(/[*_~`]/g, "")
     .replace(/^[\s•\-–—|\]>]+|[\s•\-–—|\[]+$/g, "")
     .replace(/\s+/g, " ")

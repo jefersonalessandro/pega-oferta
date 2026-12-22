@@ -5,6 +5,12 @@ import { extrairPrecos } from "../src/lib/preco.ts";
 
 /** [mensagem, preco, precoAntigo] */
 const casos = [
+  // Post so de cupom: desconto, minimo e limite nao sao o preco
+  ["15% OFF acima de R$ 249, limite R$ 80 OFF: 6LMELI", 0, null],
+  ["R$ 200 OFF acima de R$ 1599: AJMELI", 0, null],
+  ["Fone JBL R$ 199,90 com R$ 40 OFF no cupom", 199.9, null],
+  ["Fone por R$ 159,90\nCupom de R$ 20 de desconto", 159.9, null],
+
   // v1.2.3: parcela nao e preco
   ["R$ 199,90 ou 10x de R$ 19,99", 199.9, null],
   ["De R$ 299,90 por R$ 199,90", 199.9, 299.9],

@@ -433,6 +433,8 @@ export function motivoDescarte(g: GrupoAuto, o: OfertaTriagem, regras?: RegrasRe
     const { nota } = notaOferta(o);
     if (nota < regras.nota_min) return `Nota ${nota} (mínimo ${regras.nota_min})`;
   }
+  // Por ultimo: assim "Sem foto" so aparece no que serviria. Da para mandar na mao pela Esteira.
+  if (!/^https?:\/\//i.test(o.imagem_url || "")) return "Sem foto do produto";
   return null;
 }
 

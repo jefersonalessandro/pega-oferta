@@ -47,3 +47,15 @@ test("nicho Brinquedos pega brinquedo e continua em Bebes", () => {
   assert.ok(!classificarNichos("Controle remoto para ar condicionado").includes("brinquedos"));
   assert.ok(!classificarNichos("Pistola Fixação Finca Pino").includes("brinquedos"));
 });
+
+test("casa e ferramenta nao entram em eletronicos", () => {
+  const eletronico = (t) => classificarNichos(t).some((n) => ["tech", "celulares", "games"].includes(n));
+  for (const t of [
+    "Brinox - Jogo de Panelas Antiaderente 5 Peças",
+    "Parafusadeira Furadeira De Impacto 12V Sem Fio Epsilon EPS-8579 com Bateria Carregador",
+    "Furadeira 20V com 2 baterias e carregador",
+    "Jogo de Toalhas Banho 4 Peças",
+  ]) assert.ok(!eletronico(t), t);
+  for (const t of ["Jogo Hogwarts Legacy PS5", "Carregador Turbo 45W Samsung", "Power Bank 10000mAh com carregador", "Bateria Para Dji Neo 2", "Jogos de PlayStation"])
+    assert.ok(eletronico(t), t);
+});

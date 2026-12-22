@@ -802,9 +802,12 @@ function Configurar(props: {
   const [f, setF] = useState(grupo);
   const [salvando, setSalvando] = useState(false);
 
+  // So ao abrir (ou trocar de grupo): a lista se atualiza a cada poucos segundos e apagava o que
+  // a pessoa ainda nao tinha salvo.
   useEffect(() => {
     if (props.aberto) setF(grupo);
-  }, [props.aberto, grupo]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.aberto, grupo.jid]);
 
   const lojasMarcadas = f.lojas.length ? f.lojas : LOJAS.map((l) => l.id);
   const numero = (v: string) => (v === "" ? 0 : Math.max(0, Number(v) || 0));

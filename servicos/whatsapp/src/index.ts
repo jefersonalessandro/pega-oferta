@@ -33,6 +33,7 @@ import makeWASocket, {
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import QRCode from "qrcode";
+import { conteudoDaMensagem, entregarAoPainel, temLinkDeOferta, textoDaMensagem } from "./captura.js";
 import { lerFotoDeUrl, salvarFoto, TAMANHO_MAXIMO } from "./fotos.js";
 
 const HOST = process.env.WHATSAPP_HOST || "127.0.0.1";
@@ -240,25 +241,6 @@ function guardarNoHistorico(item: MsgCache) {
   historicoGrupos.set(item.jid, lista);
 }
 
-function extrairTextoMsg(msg: { message?: Record<string, unknown> | null }): string {
-  const m = msg.message as
-    | {
-        conversation?: string;
-        extendedTextMessage?: { text?: string };
-        imageMessage?: { caption?: string };
-        videoMessage?: { caption?: string };
-      }
-    | null
-    | undefined;
-  return (
-    m?.conversation ||
-    m?.extendedTextMessage?.text ||
-    m?.imageMessage?.caption ||
-    m?.videoMessage?.caption ||
-    ""
-  ).trim();
-}
-
 function extrairTimestampMs(raw: unknown): number {
   if (typeof raw === "number" && raw > 0) return raw > 1e12 ? raw : raw * 1000;
   if (typeof raw === "bigint") {
@@ -286,7 +268,7 @@ function detectarLojaRapida(texto: string): string {
 /** Baixa a foto da mensagem e devolve o endereco publico dela; vazio se nao der. */
 async function enderecoDaFoto(msg: WAMessage | undefined): Promise<string> {
   if (!msg || !/^https?:\/\//i.test(ENDERECO_DO_SITE)) return "";
-  const declarado = Number(msg.message?.imageMessage?.fileLength ?? 0);
+  const declarado = Number(conteudoDaMensagem(msg.message)?.imageMessage?.fileLength ?? 0);
   if (declarado > TAMANHO_MAXIMO) return "";
   try {
     const dados = await comPrazo(downloadMediaMessage(msg, "buffer", {}), 20_000, "Foto demorou demais.");
@@ -321,24 +303,26 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
     }).catch(() => {});
   }
 
-  const temLink = /https?:\/\//i.test(texto);
+  const temLink = temLinkDeOferta(texto);
   const temPistaCupom =
     /(?:cupom|cupons|c[oó]digo|desconto|off\b|meli|shopee|amazon|aliexpress)/i.test(texto) ||
     /\b[A-Z]{3,}[0-9]{1,}[A-Z0-9]*\b/.test(texto);
 
   if (temLink) {
     const foto = await enderecoDaFoto(item.comFoto);
-    await fetch(`${APP_URL}/api/v1/ofertas`, {
-      method: "POST",
-      headers: CABECALHOS_PAINEL,
-      body: JSON.stringify({
-        texto,
-        disparar: false,
-        origem_label: origemLabel,
-        criado_em: criadoEm,
-        ...(foto ? { imagem_reserva: foto } : {}),
-      }),
-    }).catch(() => {});
+    const corpo = JSON.stringify({
+      texto,
+      disparar: false,
+      origem_label: origemLabel,
+      criado_em: criadoEm,
+      ...(foto ? { imagem_reserva: foto } : {}),
+    });
+    const entrega = await entregarAoPainel(() =>
+      fetch(`${APP_URL}/api/v1/ofertas`, { method: "POST", headers: CABECALHOS_PAINEL, body: corpo })
+    );
+    console.log(
+      `[espelho] "${nomeGrupo}": oferta ${entrega.situacao}${entrega.detalhe ? ` (${entrega.detalhe})` : ""}`
+    );
   }
 
   if (temPistaCupom) {
@@ -706,14 +690,14 @@ async function conectarInstancia(id = "principal", nome?: string) {
         const msgId = msg.key?.id;
         const jid = msg.key?.remoteJid || "";
         if (!msgId || !isJidGroup(jid) || enviadosIds.has(msgId)) continue;
-        const texto = extrairTextoMsg(msg as { message?: Record<string, unknown> | null });
+        const texto = textoDaMensagem(msg.message);
         if (!texto) continue;
         const item: MsgCache = {
           id: msgId,
           jid,
           texto,
           timestampMs: extrairTimestampMs(msg.messageTimestamp),
-          ...(msg.message?.imageMessage ? { comFoto: msg as WAMessage } : {}),
+          ...(conteudoDaMensagem(msg.message)?.imageMessage ? { comFoto: msg as WAMessage } : {}),
         };
         guardarNoHistorico(item);
         if (gruposEspelhados.has(jid)) {
@@ -727,7 +711,7 @@ async function conectarInstancia(id = "principal", nome?: string) {
         const msgId = msg.key.id;
         if (!msgId || enviadosIds.has(msgId)) continue;
         const jid = msg.key.remoteJid || "";
-        const texto = extrairTextoMsg(msg as { message?: Record<string, unknown> | null });
+        const texto = textoDaMensagem(msg.message);
         if (!texto) continue;
 
         if (!isJidGroup(jid)) {
@@ -754,7 +738,7 @@ async function conectarInstancia(id = "principal", nome?: string) {
           jid,
           texto,
           timestampMs: extrairTimestampMs(msg.messageTimestamp),
-          ...(msg.message?.imageMessage ? { comFoto: msg as WAMessage } : {}),
+          ...(conteudoDaMensagem(msg.message)?.imageMessage ? { comFoto: msg as WAMessage } : {}),
         };
         guardarNoHistorico(item);
         if (gruposEspelhados.has(jid)) {

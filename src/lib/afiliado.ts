@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { EnderecoBloqueado, fetchSeguro } from "./rede-segura";
 import { linkDoBotaoDaLoja } from "./botao-loja";
+import { fotoDoCardML, lembrarFotoML } from "./foto-ml";
 import type { Marca } from "./db";
 
 export type LojaDetectada =
@@ -225,7 +226,10 @@ function produtoDoHtmlDaVitrineML(htmlBruto: string): string | null {
   const m =
     trecho.match(/"url":"(?:https?:\/\/)?((?:www\.)?mercadolivre\.com\.br\/[^"?#]*\/p\/MLB\d+)/i) ||
     trecho.match(/"url":"(?:https?:\/\/)?((?:produto|www)\.mercadolivre\.com\.br\/MLB-\d+[^"?#]*)/i);
-  return m ? `https://${m[1]}` : null;
+  if (!m) return null;
+  const produto = `https://${m[1]}`;
+  lembrarFotoML(produto, fotoDoCardML(trecho));
+  return produto;
 }
 
 export async function produtoDaVitrineML(urlVitrine: string): Promise<string | null> {

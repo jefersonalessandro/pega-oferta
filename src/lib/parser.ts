@@ -10,6 +10,7 @@ import {
 import type { Marca } from "./db";
 import { extrairMetadadosUrl } from "./scraper-og";
 import { resolverMeuLink } from "./meu-link";
+import { fotoLembradaML } from "./foto-ml";
 import { finalizarLinkAfiliado, fotoProdutoShopee } from "./shopee-api";
 import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
 import { extrairPrecos } from "./preco";
@@ -130,7 +131,7 @@ export async function urlDaLojaNaMensagem(texto: string): Promise<{ encontrada: 
 export function limparTituloOferta(raw: string): string {
   return (raw || "")
     .replace(/[\uFE0F\u200D]/g, "")
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{23E9}-\u{23FF}\u{231A}\u{231B}]/gu, "")
     .replace(/[*_~`]/g, "")
     .replace(/^[\s•\-–—|\]>]+|[\s•\-–—|\[]+$/g, "")
     .replace(/\s+/g, " ")
@@ -283,6 +284,7 @@ export async function parsearTextoOferta(
       : { imagemUrl: "", tituloPagina: "" };
   // A pagina nao entregou a foto: Mercado Livre pelo Chrome logado, Shopee pela API de afiliados.
   // (Se ainda assim faltar, a rota /api/v1/ofertas usa a foto da mensagem do grupo como reserva.)
+  if (urlExpandida && !meta.imagemUrl) meta.imagemUrl = fotoLembradaML(urlExpandida);
   if (urlExpandida && !meta.imagemUrl) {
     meta.imagemUrl =
       (await extrairFotoProdutoMercadoLivre(urlExpandida).catch(() => "")) ||

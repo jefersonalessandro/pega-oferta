@@ -726,7 +726,7 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
     }
     const posts = lerPostsDaPrevia(await resposta.text());
     if (posts.length === 0) {
-      res.erro = "Canal sem prévia pública. Use o link de um canal público (t.me/nome); grupo e canal privado não funcionam.";
+      res.erro = "Canal sem prévia pública. Use o link de um canal público (t.me/nome); grupo e canal privado não funcionam. Alguns canais também não aparecem no país do servidor.";
       return res;
     }
 

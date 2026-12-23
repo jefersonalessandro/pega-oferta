@@ -1,6 +1,7 @@
-// Regras do link curto gerado no botao "Compartilhar" do Mercado Livre (meli.la). So usa o leitor do card (foto-ml).
+// Regras do link curto gerado no botao "Compartilhar" do Mercado Livre (meli.la). So usa o leitor do card (foto-ml, vitrine-ml).
 
-import { produtoDoCardML, trechoDoCardML } from "./foto-ml.ts";
+import { trechoDoCardML } from "./foto-ml.ts";
+import { produtoDoHtmlDaVitrineML } from "./vitrine-ml.ts";
 
 export interface TagML {
   word: string;
@@ -57,7 +58,7 @@ export function dadosDoCard(htmlBruto: string): Destaque | null {
   const inicio = html.indexOf('"id":"card-featured"');
   if (inicio < 0) return null;
   const trecho = trechoDoCardML(html);
-  const produto = produtoDoCardML(trecho);
+  const produto = produtoDoHtmlDaVitrineML(html);
   if (!produto) return null;
   const titulo = trecho.match(/"title":\{"text":"((?:[^"\\]|\\.)*)"/)?.[1] ?? "";
   const preco = Number(trecho.match(/"current_price":\{"value":([\d.]+)/)?.[1] ?? 0);

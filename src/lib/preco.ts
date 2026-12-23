@@ -42,6 +42,9 @@ const VALOR_QUE_NAO_E_PRECO = new RegExp(
   "gi"
 );
 
+/** "R$ 10 de cashback", "R$ 10,00 em cashback", "R$ 10 cashback": o valor vem antes da palavra. */
+const VALOR_DE_CASHBACK = /R\$\s*\d[\d.,]*[ \t]*(?:(?:de|em|no)[ \t]+)?cashback\b/gi;
+
 const RE_VALOR = /R\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/i;
 
 export function extrairPrecos(texto: string): {
@@ -58,7 +61,7 @@ export function extrairPrecos(texto: string): {
     fretes.push(parseNumeroBR(valor));
     return " ";
   });
-  const limpo = semFrete.replace(VALOR_QUE_NAO_E_PRECO, " ");
+  const limpo = semFrete.replace(VALOR_DE_CASHBACK, " ").replace(VALOR_QUE_NAO_E_PRECO, " ");
   const comDesconto = (preco: number, antigo: number | null) => ({
     preco,
     precoAntigo: antigo && antigo > preco ? antigo : null,

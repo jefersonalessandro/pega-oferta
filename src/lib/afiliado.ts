@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { EnderecoBloqueado, fetchSeguro } from "./rede-segura";
 import { linkDoBotaoDaLoja } from "./botao-loja";
-import { fotoDoCardML, lembrarFotoML, produtoDoCardML, trechoDoCardML } from "./foto-ml";
+import { fotoDoCardML, lembrarFotoML, trechoDoCardML } from "./foto-ml";
 import type { Marca } from "./db";
+import { produtoDoHtmlDaVitrineML } from "./vitrine-ml";
 
 export type LojaDetectada =
   | "amazon"
@@ -213,23 +214,19 @@ function produtoUnicoNoHtml(html: string): string | null {
 
 /**
  * Link de afiliado do ML (meli.la, mercadolivre.com/sec) de outra pessoa abre a VITRINE dela
- * (/social/<perfil>?matt_tool=<tag dela>), nao o produto. A vitrine traz o produto em destaque
- * no card "card-featured": pega o link limpo do produto, sem a tag de ninguem.
+ * (/social/<perfil>?matt_tool=<tag dela>), nao o produto. Pega o link limpo do produto em
+ * destaque, sem a tag de ninguem (ver vitrine-ml).
  */
-function produtoDoHtmlDaVitrineML(htmlBruto: string): string | null {
-  // So o card "card-featured" diz qual produto o link divulga. Sem ele (produto acabou, link
-  // de vitrine geral), NAO chuta: o carrossel da vitrine muda a cada acesso e mandaria o produto errado.
-  const trecho = trechoDoCardML(htmlBruto);
-  const produto = produtoDoCardML(trecho);
-  if (!produto) return null;
-  lembrarFotoML(produto, fotoDoCardML(trecho));
+function lerVitrineML(html: string): string | null {
+  const produto = produtoDoHtmlDaVitrineML(html);
+  if (produto) lembrarFotoML(produto, fotoDoCardML(trechoDoCardML(html)));
   return produto;
 }
 
 export async function produtoDaVitrineML(urlVitrine: string): Promise<string | null> {
   if (!ehVitrineML(urlVitrine)) return null;
   const r = await abrir(urlVitrine);
-  return r?.html ? produtoDoHtmlDaVitrineML(r.html) : null;
+  return r?.html ? lerVitrineML(r.html) : null;
 }
 
 /**
@@ -256,7 +253,7 @@ export async function desencurtarUrl(urlInicial: string): Promise<string> {
       }
       continue;
     }
-    if (ehVitrineML(atual)) return produtoDoHtmlDaVitrineML(r.html) || atual;
+    if (ehVitrineML(atual)) return lerVitrineML(r.html) || atual;
     if (!r.html) return atual;
     const proximo = proximoPuloNoHtml(r.html, atual) || linkDoBotaoDaLoja(r.html, atual) || produtoUnicoNoHtml(r.html);
     if (!proximo || proximo === atual) return atual;
@@ -463,6 +460,12 @@ export function converterLinkAfiliado(
       const t = lerTagMercadoLivre(ml);
       if (t.word) u.searchParams.set("matt_word", t.word);
       if (t.tool) u.searchParams.set("matt_tool", t.tool);
+      // O nome do produto no meio do endereco e opcional: sem ele o link abre igual e fica curto
+      const id = u.pathname.match(/\/(p\/MLB\d+|up\/MLBU\d+)(?:\/|$)/i)?.[1];
+      if (id && t.completa) {
+        const q = new URLSearchParams({ matt_word: t.word, matt_tool: t.tool });
+        return { urlAfiliado: `https://www.mercadolivre.com.br/${id}?${q}`, loja, convertido: true };
+      }
       return { urlAfiliado: u.toString(), loja, convertido: t.completa };
     }
 

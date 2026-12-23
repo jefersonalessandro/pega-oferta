@@ -206,6 +206,7 @@ export function formatarMensagemOferta(
     cupom: string;
     url_afiliado: string;
     imagem_url: string;
+    texto_original?: string | null;
   },
   template: string,
   extras?: { marca?: string; vitrine?: string }
@@ -231,7 +232,13 @@ export function formatarMensagemOferta(
     blocoPreco = `Por *${formatarMoeda(oferta.preco)}*`;
   }
 
-  const blocoCupom = oferta.cupom ? `🏷️ Cupom: \`${oferta.cupom}\`` : "";
+  // Preco que so vale resgatando o cupom na pagina: sem o aviso, o cliente ve um valor maior
+  const resgate = /resgat\w*\s+(?:o\s+)?cupom\s+(?:no|na)\s+(?:an[uú]ncio|p[aá]gina)/i.test(oferta.texto_original || "");
+  const blocoCupom = oferta.cupom
+    ? `🏷️ Cupom: \`${oferta.cupom}\``
+    : resgate
+      ? "🏷️ Resgate o cupom na página do anúncio"
+      : "";
   const tituloLimpo = limparTituloOferta(oferta.titulo) || oferta.titulo;
   const linkLimpo = limparUrlPlaceholder(oferta.url_afiliado);
 
@@ -318,7 +325,8 @@ export async function parsearTextoOferta(
       desconto_pct: descontoPct,
       cupom,
       url_afiliado: conv.urlAfiliado || urlEncontrada,
-    imagem_url: meta.imagemUrl,
+      imagem_url: meta.imagemUrl,
+      texto_original: textoBruto,
     },
     marca.template_mensagem
   );

@@ -10,6 +10,17 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 🎯 Vitrine do Mercado Livre e cashback (v1.4.2)
+
+- 🎯 **Link que abre a vitrine de um afiliado do Mercado Livre agora vira o produto certo.** O pega às vezes pegava um produto do carrossel de recomendados no lugar do que o link divulgava. Agora só vale o produto em destaque.
+  - Endereço de produto no formato novo do ML (`/up/MLBU...`) também é reconhecido.
+  - Se a vitrine não disser qual é o produto, a oferta fica segurada, nunca sai com o produto errado.
+- 💰 **Cashback não vira mais o preço**: "Fone R$ 99,90 com R$ 10 de cashback" saía por R$ 10,00. Agora sai R$ 99,90.
+- 🧪 Os dois casos ganharam testes: `npm test`.
+
+Para atualizar: `git pull`, `npm install` e reinicie o `npm run tudo`.
+
+
 ## 📸 Foto do produto, WhatsApp sempre conectado e preço com frete (v1.4.1)
 
 - 📸 **Oferta de canal do Telegram e de grupo do WhatsApp sai com a foto do produto**, não mais com a arte ou o logo do grupo. A foto vem da página do produto na loja:

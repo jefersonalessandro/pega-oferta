@@ -171,6 +171,7 @@ export function cuponsEsgotados(texto: string): string[] {
   const aviso =
     /(?:cupom|cupons|c[oó]digos?)[^A-Za-z0-9\n]+((?:[A-Z0-9]{4,22}(?:[^A-Za-z0-9\n]+(?:e[^A-Za-z0-9\n]+)?)?)+)(?:(?:j[aá]|est[aá]|foi|foram)\s+)?(?:esgotad[oa]s?|esgotou|esgotaram|acabou|acabaram|expirad[oa]s?|expirou|encerrad[oa]s?)(?![a-z])/gi;
   for (const m of (texto || "").replace(/https?:\/\/\S+/gi, " ").matchAll(aviso)) {
+    if (/renov|volt/i.test(m[1])) continue; // "cupom X renovado, tinha esgotado"
     for (const c of m[1].match(/[A-Z0-9]{4,22}/g) || []) {
       if (/\d/.test(c) && /[A-Z]/.test(c) && pareceCodigoCupom(c)) codigos.add(c);
     }

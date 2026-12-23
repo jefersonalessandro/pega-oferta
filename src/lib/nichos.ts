@@ -49,7 +49,7 @@ export const NICHOS: Nicho[] = [
     nome: "Games",
     palavras: [
       "game", "playstation", "ps4!", "ps5!", "xbox", "nintendo", "switch!", "console", "dualsense",
-      "controle sem fio", "joystick", "steam", "jogo!", "jogos!",
+      "controle sem fio", "joystick", "steam!", "jogo!", "jogos!",
     ],
     fontes: [promobit("games", "Games e Consoles")],
   },

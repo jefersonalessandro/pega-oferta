@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { Gaveta } from "@/components/ui/gaveta";
+import { BuscaShopeeCard } from "@/components/busca-shopee-card";
 import { FONTES_GERAIS, NICHOS } from "@/lib/nichos";
 
 const COR_NICHO: Record<string, string> = {
@@ -571,6 +572,8 @@ export default function FontesPage() {
           </button>
         </div>
       </section>
+
+      <BuscaShopeeCard />
 
       {/* PAINEL DE ESPELHAMENTO WHATSAPP (COMPACTO — GRUPOS RECOLHIDOS EM GAVETA) */}
       <section className="caixa p-5">

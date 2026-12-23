@@ -20,7 +20,9 @@ import { extrairCupom, extrairPrecos, limparTituloOferta, parsearTextoOferta } f
 import { extrairMetadadosUrl, registrarCupomAutomatico } from "./scraper-og";
 import { registrarPrecoHistorico } from "./db-v3";
 import { fetchSeguro } from "./rede-segura";
-import { finalizarLinkAfiliado } from "./shopee-api";
+import { consultaShopee, credenciaisShopee, finalizarLinkAfiliado } from "./shopee-api";
+import { ehBuscaShopee, escolherItens, lerUrlBusca, termosDaVez, type ItemShopee } from "./shopee-busca";
+import { dentroDaJanela } from "./disparador";
 import { ehFonteDeTerceiro, fontesTerceirosLiberadas } from "./termos";
 import { canalTelegramDaUrl, lerPostsDaPrevia, urlPreviaTelegram } from "./telegram-publico";
 
@@ -803,6 +805,84 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
   }
 }
 
+/** Uma rodada a cada 10 minutos: 2 palavras, a melhor oferta de cada uma. */
+const INTERVALO_BUSCA_SHOPEE_MS = 10 * 60_000;
+const ultimaBuscaShopee = new Map<string, number>();
+
+/** Procura ofertas direto na Shopee, pela API oficial de afiliados, com as palavras escolhidas em Fontes. */
+async function coletarBuscaShopee(fonte: Fonte, marca: Marca): Promise<ResultadoColeta> {
+  const res: ResultadoColeta = { fonte_id: fonte.id, fonte_nome: fonte.nome, lidas: 0, novas: 0, duplicadas: 0, filtradas: 0 };
+  if (!credenciaisShopee()) {
+    res.erro = "Ligue a API da Shopee em Contas de Afiliado (AppID e Secret).";
+    return res;
+  }
+  // De noite nao adianta procurar: o preco ja teria mudado na hora de enviar
+  const op = getConfigOperacao();
+  if (!dentroDaJanela(op.horario_inicio, op.horario_fim)) return res;
+  const agora = Date.now();
+  if (agora - (ultimaBuscaShopee.get(fonte.id) || 0) < INTERVALO_BUSCA_SHOPEE_MS) return res;
+  ultimaBuscaShopee.set(fonte.id, agora);
+
+  const db = getDb();
+  const cfg = lerUrlBusca(fonte.url);
+  const inserir = db.prepare(`
+    INSERT INTO ofertas (
+      id, marca_id, fonte_id, titulo, loja, preco, preco_antigo, desconto_pct,
+      cupom, url_original, url_afiliado, imagem_url, hash_dedup, status,
+      cliques, exemplo, origem_label, texto_original, criado_em, enviada_em
+    ) VALUES (?, ?, ?, ?, 'shopee', ?, NULL, ?, '', ?, ?, ?, ?, 'nova', 0, 0, ?, ?, ?, NULL)
+  `);
+
+  for (const { termo, pagina } of termosDaVez(cfg.termos, Math.floor(agora / INTERVALO_BUSCA_SHOPEE_MS))) {
+    const r = await consultaShopee<{ productOfferV2?: { nodes?: ItemShopee[] } }>(
+      `query{productOfferV2(keyword:${JSON.stringify(termo.termo)},sortType:2,page:${pagina},limit:50){nodes{` +
+        "productName productLink imageUrl priceMin priceMax priceDiscountRate ratingStar sales commissionRate shopType}}}"
+    );
+    if (!r.ok) {
+      res.erro = r.erro;
+      console.warn(`[shopee-busca] "${termo.termo}": ${r.erro}`);
+      break;
+    }
+    const itens = r.data.productOfferV2?.nodes || [];
+    const bons = escolherItens(itens, termo, cfg.descontoMin);
+    res.lidas += itens.length;
+    res.filtradas += itens.length - bons.length;
+
+    for (const item of bons) {
+      const titulo = limparTituloOferta(item.productName || "").slice(0, 140);
+      const preco = Number(item.priceMin);
+      const url = item.productLink as string;
+      const hash = extrairHashDedup(url, titulo);
+      if (!passaNosFiltros(titulo, preco, marca)) continue;
+      if (jaExisteRecente(hash, titulo, url)) {
+        res.duplicadas++;
+        continue;
+      }
+      const liberar = reservarDedup(hash, titulo);
+      try {
+        const link = await linkDaLojaComTag(url, marca);
+        if (!link || link.loja !== "shopee") continue;
+        inserir.run(
+          gerarId("ofr"), marca.id, fonte.id, titulo, preco, Number(item.priceDiscountRate) || null,
+          url, link.urlAfiliado, item.imageUrl as string, hash, fonte.nome,
+          `${item.productName} | busca: ${termo.termo} | nota ${item.ratingStar} | ${item.sales} vendas`.slice(0, 500),
+          new Date().toISOString()
+        );
+        registrarPrecoHistorico(hash, preco);
+        res.novas++;
+      } finally {
+        liberar();
+      }
+      break; // so a melhor de cada palavra, para o grupo variar
+    }
+    console.log(`[shopee-busca] "${termo.termo}" p${pagina}: ${itens.length} lidos, ${bons.length} bons, ${res.novas} nova(s) na rodada`);
+  }
+  db.prepare("UPDATE fontes SET ultima_coleta = ?, total_coletadas = total_coletadas + ? WHERE id = ?").run(
+    new Date().toISOString(), res.novas, fonte.id
+  );
+  return res;
+}
+
 export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
   const db = getDb();
   const res: ResultadoColeta = {
@@ -842,6 +922,9 @@ export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
   }
   if (/api\.awin\.com\/publisher\//i.test(fonte.url)) {
     return coletarAwinPromotions(fonte, marca);
+  }
+  if (ehBuscaShopee(fonte.url)) {
+    return coletarBuscaShopee(fonte, marca);
   }
   // Canal publico do Telegram (t.me/canal): le a previa publica, sem login nem numero
   const canalTelegram = /^(https?:\/\/)?(www\.)?(t|telegram)\.me\//i.test(fonte.url) ? canalTelegramDaUrl(fonte.url) : null;

@@ -25,11 +25,13 @@ export const NICHOS: Nicho[] = [
     nome: "Tech & Informática",
     palavras: [
       "notebook", "pc!", "computador", "monitor", "ssd", "hd!", "placa de video", "placa mae", "processador",
-      "ryzen", "intel", "memoria ram", "teclado", "mouse", "webcam", "roteador", "impressora", "fone",
+      "ryzen", "intel!", "intelbras", "memoria ram", "teclado", "mouse", "webcam", "roteador", "impressora", "fone",
       "headset", "earbud", "caixa de som", "soundbar", "tv!", "smart tv", "televis", "tablet", "ipad",
       "kindle", "smartwatch", "smartband", "apple watch", "carregador", "power bank", "cabo usb",
       "filtro de linha", "alexa", "echo dot", "projetor", "camera", "drone", "dji!", "fpv!", "fimi!", "pendrive", "cartao de memoria",
-      "water cooler", "gabinete", "fonte atx", "nobreak", "airpods", "jbl",
+      "gopro", "insta360", "gimbal", "osmo!", "mirrorless", "lente canon", "lente sony", "lente nikon", "lente sigma", "lente tamron",
+      "canon!", "nikon!", "impressora 3d", "smart plug", "tomada inteligente", "tomadas inteligente", "lampada inteligente",
+      "fechadura digital", "fechadura inteligente", "water cooler", "gabinete", "fonte atx", "nobreak", "airpods", "jbl",
     ],
     fontes: [promobit("informatica", "Informática"), promobit("eletronicos-audio-e-video", "Eletrônicos, Áudio e Vídeo")],
   },
@@ -50,6 +52,17 @@ export const NICHOS: Nicho[] = [
       "controle sem fio", "joystick", "steam", "jogo!", "jogos!",
     ],
     fontes: [promobit("games", "Games e Consoles")],
+  },
+  {
+    id: "eletro",
+    nome: "Eletrodomésticos",
+    palavras: [
+      "geladeira", "refrigerador", "freezer", "frigobar", "fogao", "cooktop", "forno", "micro-ondas", "microondas",
+      "maquina de lavar", "lavadora de roupa", "lava e seca", "lava-louca", "lava loucas", "secadora", "ar condicionado",
+      "ar-condicionado", "climatizador", "ventilador", "airfryer", "air fryer", "fritadeira eletrica", "cafeteira",
+      "liquidificador", "batedeira", "aspirador", "coifa", "adega",
+    ],
+    fontes: [],
   },
   {
     id: "casa",
@@ -204,14 +217,19 @@ const PADROES = NICHOS.map((n) => ({
 
 /** "Jogo de panelas" nao e videogame: tira so o "jogo de" e deixa o resto valer. */
 const JOGO_DE_CASA =
-  / (?:jogo|jogos|conjunto) de (panela|talher|copo|taca|prato|jantar|faca|cozinha|toalha|banho|banheiro|tapete|sofa|mesa|ferramenta|pote|xicara|assadeira|forma)/g;
+  / (?:jogo|jogos|conjunto|kit)(?: com)?(?: \d+ ?(?:pcs|pecas|unidades)?)?(?: de)? (panela|frigideira|talher|copo|taca|prato|jantar|faca|cozinha|toalha|banho|banheiro|lencol|lencois|cama|edredom|tapete|sofa|mesa|ferramenta|pote|xicara|assadeira|forma)/g;
 /** "Parafusadeira com bateria e carregador": o carregador e acessorio, o produto e outro. */
 const CARREGADOR_INCLUSO = / (?:com|e|mais|\+|bateria|baterias) carregador(?= )/g;
+
+/** Roupa, calcado e bolsa com nome de aparelho ("Tenis Galaxy", "Mochila para notebook") nao sao eletronicos. */
+const VESTE = /^ (?:(?:kit|combo)(?: com)?(?: \d+)? )?(?:tenis|chinelo|sandalia|sapato|bota|camiseta|camisa|blusa|calca|bermuda|jaqueta|moletom|mochila|bolsa)s? /;
+const ELETRONICOS = new Set(["tech", "celulares", "games"]);
 
 /** Descobre os nichos de uma oferta pelo titulo (pode ser mais de um). */
 export function classificarNichos(titulo: string): string[] {
   const t = normalizar(titulo).replace(JOGO_DE_CASA, " $1").replace(CARREGADOR_INCLUSO, " ");
-  return PADROES.filter((p) => p.testes.some((re) => re.test(t))).map((p) => p.id);
+  const achados = PADROES.filter((p) => p.testes.some((re) => re.test(t))).map((p) => p.id);
+  return VESTE.test(t) ? achados.filter((id) => !ELETRONICOS.has(id)) : achados;
 }
 
 export function lerListaNichos(valor: string | null | undefined): string[] {

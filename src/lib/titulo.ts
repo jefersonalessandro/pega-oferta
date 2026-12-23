@@ -6,6 +6,9 @@
 const CHAMADAS = [
   /^(?:era|de|por|s[oó]|apenas|agora|hoje|a partir de|saindo (?:por|a))\s*:?\s*(?:r\$|\d)/i,
   /^r\$/i,
+  /^pre[cç][aã]o[\s!.]*$/i,
+  /^\d+ (?:no|em) estoque\b/i,
+  /^resgat(?:e|ue) aqui\b/i,
   /^olha (?:o que|isso|s[oó]|esse|essa|que)/i,
   /encontrei (?:no|na|isso|esse|essa) /i,
   /^resgat(?:e|ue)\b.*\bcupo[mn]/i,

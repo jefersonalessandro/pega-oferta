@@ -8,6 +8,33 @@ export function fotoDoCardML(trecho: string): string {
   return id ? `https://http2.mlstatic.com/D_NQ_NP_2X_${id}-F.jpg` : "";
 }
 
+/** Pagina de produto do Mercado Livre: catalogo (/p/MLB), anuncio unificado (/up/MLBU) ou anuncio (MLB-123). */
+const PRODUTO_ML =
+  /^(?:https?:\/\/)?((?:www\.|produto\.)?mercadolivre\.com\.br\/(?:[^"?#]*\/p\/MLB\d+|[^"?#]*\/up\/MLBU\d+|MLB-\d+[^"?#]*))/i;
+
+/** So o pedaco do HTML que e do card em destaque: depois dele vem o carrossel, com OUTROS produtos. */
+export function trechoDoCardML(htmlBruto: string): string {
+  const html = htmlBruto.replace(/\\u002F/gi, "/");
+  const inicio = html.indexOf('"id":"card-featured"');
+  if (inicio < 0) return "";
+  const resto = html.slice(inicio, inicio + 40000);
+  const fim = resto.search(/\/noindex\/denounce|"id":"card-(?!featured)/);
+  return fim > 0 ? resto.slice(0, fim) : resto;
+}
+
+/**
+ * Link do produto em destaque. Vale so o primeiro link do Mercado Livre do card: se ele nao for de
+ * produto, devolve "" em vez de pegar o proximo da lista, que e outro produto.
+ */
+export function produtoDoCardML(trecho: string): string {
+  for (const m of trecho.matchAll(/"url":"([^"]*)"/g)) {
+    if (!/^(?:https?:\/\/)?[^/"]*mercadolivre\.com\.br\//i.test(m[1])) continue;
+    const produto = m[1].match(PRODUTO_ML)?.[1];
+    return produto ? `https://${produto}` : "";
+  }
+  return "";
+}
+
 const MAX = 500;
 const fotos = new Map<string, string>();
 

@@ -14,7 +14,7 @@ import { fotoLembradaML } from "./foto-ml";
 import { finalizarLinkAfiliado, fotoProdutoShopee } from "./shopee-api";
 import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
 import { extrairPrecos } from "./preco";
-import { escolherTitulo, semMarcacaoDeLoja } from "./titulo";
+import { ehTituloGenerico, escolherTitulo, semMarcacaoDeLoja } from "./titulo";
 
 export { extrairPrecos };
 
@@ -51,7 +51,9 @@ export function pareceCodigoCupom(bruto: string): boolean {
   const c = (bruto || "").trim();
   if (c.length < 4 || c.length > 22) return false;
   if (!/^[A-Za-z0-9_-]+$/.test(c)) return false;
-  if (NAO_E_CUPOM.has(c.toUpperCase())) return false;
+  // Canal escreve "CUP0NS" com zero para driblar filtro: continua sendo a palavra, nao um codigo
+  const semDisfarce = c.toUpperCase().replace(/0/g, "O").replace(/1/g, "I").replace(/3/g, "E");
+  if (NAO_E_CUPOM.has(c.toUpperCase()) || NAO_E_CUPOM.has(semDisfarce)) return false;
   return /\d/.test(c) || c === c.toUpperCase();
 }
 
@@ -168,12 +170,14 @@ export function extrairTitulo(texto: string): string {
     .map((l) => limparTituloOferta(semMarcacaoDeLoja(l.replace(/https?:\/\/\S+/gi, ""))))
     .filter((l) => l.length >= 6);
 
+  const ehPreco = (l: string) =>
+    /^(de\s+r\$|por\s+r\$|r\$|cupom|use\s+o\s+cupom|compre\s+aqui|link|loja)/i.test(l);
+  // "PREÇÃO" ou "1 no estoque" na primeira linha: o nome do produto costuma vir logo abaixo
+  const nome = ehTituloGenerico(linhas[0] || "") ? linhas[1] : "";
   const candidata =
+    (nome && !ehPreco(nome) && !ehTituloGenerico(nome) ? nome : "") ||
     linhas.find(
-      (l) =>
-        !/^(de\s+r\$|por\s+r\$|r\$|cupom|use\s+o\s+cupom|compre\s+aqui|link|loja)/i.test(
-          l
-        )
+      (l) => !ehPreco(l)
     ) ||
     linhas[0] ||
     "Oferta sem titulo";

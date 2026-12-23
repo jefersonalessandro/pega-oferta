@@ -6,7 +6,7 @@ import { ehTituloGenerico, escolherTitulo, semMarcacaoDeLoja, tituloDoLinkMercad
 const LINK = "https://www.mercadolivre.com.br/drone-dli-air-one-com-gps/p/MLB75880596?matt_word=x";
 
 test("chamadas nao viram titulo", () => {
-  for (const t of ["Era R$ 199", "Olha o que eu encontrei no Mercado Livre por", "Resgate seus Cupons de desconto mercado livre", "Corre galera", "Oferta do dia", "R$ 99", "PREÇÃO", "1 no estoque", "Resgate aqui:"])
+  for (const t of ["Era R$ 199", "Olha o que eu encontrei no Mercado Livre por", "Resgate seus Cupons de desconto mercado livre", "Corre galera", "Oferta do dia", "R$ 99", "PREÇÃO", "1 no estoque", "Resgate aqui:", "#MercadoLivre #anúncio"])
     assert.ok(ehTituloGenerico(t), t);
 });
 test("nome de produto fica como esta", () => {

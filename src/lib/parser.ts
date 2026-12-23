@@ -164,17 +164,43 @@ function limparUrlPlaceholder(urlStr: string): string {
   }
 }
 
+/** Codigos que a mensagem diz que acabaram ("CUPOM VALE10 ESGOTADO!"). "Produto esgotado" nao derruba cupom. */
+export function cuponsEsgotados(texto: string): string[] {
+  const codigos = new Set<string>();
+  // "cupom CODIGO [e CODIGO] esgotado": nada alem dos codigos entre as duas palavras
+  const aviso =
+    /(?:cupom|cupons|c[oó]digos?)[^A-Za-z0-9\n]+((?:[A-Z0-9]{4,22}(?:[^A-Za-z0-9\n]+(?:e[^A-Za-z0-9\n]+)?)?)+)(?:(?:j[aá]|est[aá]|foi|foram)\s+)?(?:esgotad[oa]s?|esgotou|esgotaram|acabou|acabaram|expirad[oa]s?|expirou|encerrad[oa]s?)(?![a-z])/gi;
+  for (const m of (texto || "").replace(/https?:\/\/\S+/gi, " ").matchAll(aviso)) {
+    for (const c of m[1].match(/[A-Z0-9]{4,22}/g) || []) {
+      if (/\d/.test(c) && /[A-Z]/.test(c) && pareceCodigoCupom(c)) codigos.add(c);
+    }
+  }
+  return [...codigos];
+}
+
+/** Canais que escrevem uma chamada em cima marcam o produto com seta: "➡️ iPhone 16e (128 GB)". */
+function linhaComSeta(texto: string): string {
+  for (const l of texto.split(/\r?\n/)) {
+    if (!/^\s*➡/u.test(l) || /https?:\/\//i.test(l)) continue;
+    const nome = limparTituloOferta(semMarcacaoDeLoja(l));
+    if (nome.length >= 6 && !/^(?:link|compre|resgat|acesse|clique|entre|de\s+r\$|por\s+r\$|r\$|cupom)/i.test(nome)) return nome;
+  }
+  return "";
+}
+
 export function extrairTitulo(texto: string): string {
   const linhas = texto
     .split(/\r?\n/)
     .map((l) => limparTituloOferta(semMarcacaoDeLoja(l.replace(/https?:\/\/\S+/gi, ""))))
-    .filter((l) => l.length >= 6);
+    // "#MercadoLivre #anuncio" sozinho na linha e so etiqueta do canal
+    .filter((l) => l.length >= 6 && !/^(?:#\S+\s*)+$/.test(l));
 
   const ehPreco = (l: string) =>
     /^(de\s+r\$|por\s+r\$|r\$|cupom|use\s+o\s+cupom|compre\s+aqui|link|loja)/i.test(l);
   // "PREÇÃO" ou "1 no estoque" na primeira linha: o nome do produto costuma vir logo abaixo
   const nome = ehTituloGenerico(linhas[0] || "") ? linhas[1] : "";
   const candidata =
+    linhaComSeta(texto) ||
     (nome && !ehPreco(nome) && !ehTituloGenerico(nome) ? nome : "") ||
     linhas.find(
       (l) => !ehPreco(l)

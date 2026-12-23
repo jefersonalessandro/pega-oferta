@@ -16,9 +16,9 @@ import {
   extrairHashDedup,
   type LojaDetectada,
 } from "./afiliado";
-import { extrairCupom, extrairPrecos, limparTituloOferta, parsearTextoOferta } from "./parser";
+import { cuponsEsgotados, extrairCupom, extrairPrecos, limparTituloOferta, parsearTextoOferta } from "./parser";
 import { extrairMetadadosUrl, registrarCupomAutomatico } from "./scraper-og";
-import { registrarPrecoHistorico } from "./db-v3";
+import { getDbV3, registrarPrecoHistorico } from "./db-v3";
 import { fetchSeguro } from "./rede-segura";
 import { consultaShopee, credenciaisShopee, finalizarLinkAfiliado } from "./shopee-api";
 import { ehBuscaShopee, escolherItens, lerUrlBusca, termosDaVez, type ItemShopee } from "./shopee-busca";
@@ -748,6 +748,12 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
     `);
 
     for (const post of novos) {
+      // Cupom acabou: o que ainda esta esperando com ele sairia com preco que nao existe mais
+      for (const codigo of cuponsEsgotados(post.texto)) {
+        getDbV3().prepare("UPDATE cupons SET status = 'expirado' WHERE codigo = ?").run(codigo);
+        const r = db.prepare("UPDATE ofertas SET status = 'descartada' WHERE cupom = ? AND status = 'nova'").run(codigo);
+        console.log(`[cupom] ${codigo} esgotado: ${r.changes} oferta(s) retirada(s)`);
+      }
       const oferta = await parsearTextoOferta(post.texto, marca, true);
       // Recado, enquete, sorteio: sem preco e sem cupom nao e oferta
       if (oferta.preco <= 0 && !oferta.cupom) {
@@ -834,14 +840,21 @@ async function coletarBuscaShopee(fonte: Fonte, marca: Marca): Promise<Resultado
   `);
 
   for (const { termo, pagina } of termosDaVez(cfg.termos, Math.floor(agora / INTERVALO_BUSCA_SHOPEE_MS))) {
-    const r = await consultaShopee<{ productOfferV2?: { nodes?: ItemShopee[] } }>(
-      `query{productOfferV2(keyword:${JSON.stringify(termo.termo)},sortType:2,page:${pagina},limit:50){nodes{` +
-        "productName productLink imageUrl priceMin priceMax priceDiscountRate ratingStar sales commissionRate shopType}}}"
-    );
+    const procurar = (filtro: string) =>
+      consultaShopee<{ productOfferV2?: { nodes?: ItemShopee[] } }>(
+        `query{productOfferV2(keyword:${JSON.stringify(termo.termo)},${filtro}){nodes{` +
+          "productName productLink imageUrl priceMin priceMax priceDiscountRate ratingStar sales commissionRate shopType}}}"
+      );
+    // A Shopee as vezes responde "System Error" na busca por mais vendidos: tenta por relevancia, mais leve
+    let r = await procurar(`sortType:2,page:${pagina},limit:50`);
+    if (!r.ok) {
+      console.warn(`[shopee-busca] "${termo.termo}" p${pagina}: ${r.erro}; tentando por relevancia`);
+      r = await procurar("sortType:1,page:1,limit:20");
+    }
     if (!r.ok) {
       res.erro = r.erro;
       console.warn(`[shopee-busca] "${termo.termo}": ${r.erro}`);
-      break;
+      continue;
     }
     const itens = r.data.productOfferV2?.nodes || [];
     const bons = escolherItens(itens, termo, cfg.descontoMin);

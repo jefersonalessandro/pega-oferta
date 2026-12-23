@@ -122,7 +122,7 @@ function urlProdutoMercadoLivre(valor: string): URL | undefined {
       u.username ||
       u.password ||
       u.port ||
-      !/\/(?:p\/MLB\d+|MLB-?\d+)(?:[-/]|$)/i.test(u.pathname)
+      !/\/(?:p\/MLB\d+|up\/MLBU\d+|MLB-?\d+)(?:[-/]|$)/i.test(u.pathname)
     )
       return;
     u.hash = "";

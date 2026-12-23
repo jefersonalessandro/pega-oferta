@@ -39,6 +39,6 @@ test("le produto, nome, preco e foto do destaque da vitrine", () => {
 test("sem destaque nao chuta produto; foto de fora do Mercado Livre e ignorada", () => {
   assert.equal(dadosDoCard("<html>vitrine geral</html>"), null);
   const html = `<meta property="og:image" content="https://golpe.test/x.png"/>
-    "id":"card-featured" "url":"www.mercadolivre.com.br\u002Fx\u002Fp\u002FMLB1234567"`;
+    {"id":"card-featured","polycards":[{"metadata":{"url":"www.mercadolivre.com.br\u002Fx\u002Fp\u002FMLB1234567"}}]}`;
   assert.equal(dadosDoCard(html).imagem, "");
 });

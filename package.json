@@ -1,6 +1,6 @@
 {
   "name": "pega-oferta",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "Motor open-source de grupos de ofertas para afiliados: garimpa, limpa, troca o link pela sua tag, barra repetidas e dispara no WhatsApp, Telegram e vitrine web.",
   "license": "MIT",

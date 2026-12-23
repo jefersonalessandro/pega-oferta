@@ -14,7 +14,7 @@ import { fotoLembradaML } from "./foto-ml";
 import { finalizarLinkAfiliado, fotoProdutoShopee } from "./shopee-api";
 import { extrairFotoProdutoMercadoLivre } from "./mercado-livre";
 import { extrairPrecos } from "./preco";
-import { escolherTitulo, semMarcacaoDeLoja } from "./titulo";
+import { ehTituloGenerico, escolherTitulo, semMarcacaoDeLoja } from "./titulo";
 
 export { extrairPrecos };
 
@@ -51,7 +51,9 @@ export function pareceCodigoCupom(bruto: string): boolean {
   const c = (bruto || "").trim();
   if (c.length < 4 || c.length > 22) return false;
   if (!/^[A-Za-z0-9_-]+$/.test(c)) return false;
-  if (NAO_E_CUPOM.has(c.toUpperCase())) return false;
+  // Canal escreve "CUP0NS" com zero para driblar filtro: continua sendo a palavra, nao um codigo
+  const semDisfarce = c.toUpperCase().replace(/0/g, "O").replace(/1/g, "I").replace(/3/g, "E");
+  if (NAO_E_CUPOM.has(c.toUpperCase()) || NAO_E_CUPOM.has(semDisfarce)) return false;
   return /\d/.test(c) || c === c.toUpperCase();
 }
 
@@ -168,12 +170,14 @@ export function extrairTitulo(texto: string): string {
     .map((l) => limparTituloOferta(semMarcacaoDeLoja(l.replace(/https?:\/\/\S+/gi, ""))))
     .filter((l) => l.length >= 6);
 
+  const ehPreco = (l: string) =>
+    /^(de\s+r\$|por\s+r\$|r\$|cupom|use\s+o\s+cupom|compre\s+aqui|link|loja)/i.test(l);
+  // "PREÇÃO" ou "1 no estoque" na primeira linha: o nome do produto costuma vir logo abaixo
+  const nome = ehTituloGenerico(linhas[0] || "") ? linhas[1] : "";
   const candidata =
+    (nome && !ehPreco(nome) && !ehTituloGenerico(nome) ? nome : "") ||
     linhas.find(
-      (l) =>
-        !/^(de\s+r\$|por\s+r\$|r\$|cupom|use\s+o\s+cupom|compre\s+aqui|link|loja)/i.test(
-          l
-        )
+      (l) => !ehPreco(l)
     ) ||
     linhas[0] ||
     "Oferta sem titulo";
@@ -202,6 +206,7 @@ export function formatarMensagemOferta(
     cupom: string;
     url_afiliado: string;
     imagem_url: string;
+    texto_original?: string | null;
   },
   template: string,
   extras?: { marca?: string; vitrine?: string }
@@ -227,7 +232,13 @@ export function formatarMensagemOferta(
     blocoPreco = `Por *${formatarMoeda(oferta.preco)}*`;
   }
 
-  const blocoCupom = oferta.cupom ? `🏷️ Cupom: \`${oferta.cupom}\`` : "";
+  // Preco que so vale resgatando o cupom na pagina: sem o aviso, o cliente ve um valor maior
+  const resgate = /resgat\w*\s+(?:o\s+)?cupom\s+(?:no|na)\s+(?:an[uú]ncio|p[aá]gina)/i.test(oferta.texto_original || "");
+  const blocoCupom = oferta.cupom
+    ? `🏷️ Cupom: \`${oferta.cupom}\``
+    : resgate
+      ? "🏷️ Resgate o cupom na página do anúncio"
+      : "";
   const tituloLimpo = limparTituloOferta(oferta.titulo) || oferta.titulo;
   const linkLimpo = limparUrlPlaceholder(oferta.url_afiliado);
 
@@ -314,7 +325,8 @@ export async function parsearTextoOferta(
       desconto_pct: descontoPct,
       cupom,
       url_afiliado: conv.urlAfiliado || urlEncontrada,
-    imagem_url: meta.imagemUrl,
+      imagem_url: meta.imagemUrl,
+      texto_original: textoBruto,
     },
     marca.template_mensagem
   );

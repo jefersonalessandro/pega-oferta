@@ -8,6 +8,16 @@ export function fotoDoCardML(trecho: string): string {
   return id ? `https://http2.mlstatic.com/D_NQ_NP_2X_${id}-F.jpg` : "";
 }
 
+/** So o pedaco do HTML que e do card em destaque: depois dele vem o carrossel, com OUTROS produtos. */
+export function trechoDoCardML(htmlBruto: string): string {
+  const html = htmlBruto.replace(/\\u002F/gi, "/");
+  const inicio = html.indexOf('"id":"card-featured"');
+  if (inicio < 0) return "";
+  const resto = html.slice(inicio, inicio + 40000);
+  const fim = resto.search(/\/noindex\/denounce|"id":"card-(?!featured)/);
+  return fim > 0 ? resto.slice(0, fim) : resto;
+}
+
 const MAX = 500;
 const fotos = new Map<string, string>();
 

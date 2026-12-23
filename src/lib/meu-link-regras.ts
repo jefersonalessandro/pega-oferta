@@ -1,4 +1,7 @@
-// Regras do link curto gerado no botao "Compartilhar" do Mercado Livre (meli.la). Sem dependencias.
+// Regras do link curto gerado no botao "Compartilhar" do Mercado Livre (meli.la). So usa o leitor do card (foto-ml, vitrine-ml).
+
+import { trechoDoCardML } from "./foto-ml.ts";
+import { produtoDoHtmlDaVitrineML } from "./vitrine-ml.ts";
 
 export interface TagML {
   word: string;
@@ -54,16 +57,14 @@ export function dadosDoCard(htmlBruto: string): Destaque | null {
   const html = htmlBruto.replace(/\\u002F/gi, "/");
   const inicio = html.indexOf('"id":"card-featured"');
   if (inicio < 0) return null;
-  const trecho = html.slice(inicio, inicio + 40000);
-  const produto = trecho.match(
-    /"url":"(?:https?:\/\/)?((?:www\.|produto\.)?mercadolivre\.com\.br\/(?:[^"?#]*\/p\/MLB\d+|MLB-\d+[^"?#]*))/i
-  )?.[1];
+  const trecho = trechoDoCardML(html);
+  const produto = produtoDoHtmlDaVitrineML(html);
   if (!produto) return null;
   const titulo = trecho.match(/"title":\{"text":"((?:[^"\\]|\\.)*)"/)?.[1] ?? "";
   const preco = Number(trecho.match(/"current_price":\{"value":([\d.]+)/)?.[1] ?? 0);
   const imagem = html.match(/<meta[^>]+property="og:image"[^>]+content="(https:\/\/[^"]+)"/i)?.[1] ?? "";
   return {
-    produto: `https://${produto}`,
+    produto,
     titulo: textoJson(titulo),
     preco: Number.isFinite(preco) ? preco : 0,
     imagem: /^https:\/\/[a-z0-9.-]+\.mlstatic\.com\//i.test(imagem) ? imagem : "",
